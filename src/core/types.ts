@@ -1,0 +1,190 @@
+// Mirrors the serde JSON of carousel-core exactly (model.rs, geometry.rs,
+// import.rs, export.rs, store.rs, gc.rs). Keys are the core's, not ours:
+// change a name here only when the Rust side changed it.
+// `crates/carousel-wasm` tests that `sample-project.json` parses as a core
+// `Project`, so a drift between this file and model.rs fails `cargo test`.
+
+// ---- model.rs ---------------------------------------------------------------
+
+export const SCHEMA_VERSION = 1;
+export const MIN_SLIDES = 2;
+export const MAX_SLIDES = 20;
+
+export type Aspect = "portrait4x5" | "square" | "portrait3x4";
+
+export interface Rgba8 {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+/** Lowercase BLAKE3 hex of the original's bytes. */
+export type AssetId = string;
+
+export interface Project {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  aspect: Aspect;
+  slideCount: number;
+  background: Rgba8;
+  /** Bottom first: index 0 is drawn first. */
+  layers: Layer[];
+}
+
+export interface Layer {
+  id: string;
+  kind: LayerKind;
+  transform: Transform;
+  /** 0.0–1.0 */
+  opacity: number;
+  blend: BlendMode;
+  /** Clip in the layer's local box (0..width, 0..height). */
+  mask: Mask | null;
+}
+
+export interface ImageKind {
+  type: "image";
+  asset: AssetId;
+  /** Oriented size of the original (after EXIF rotation). */
+  srcWidth: number;
+  srcHeight: number;
+  crop: CropRect;
+}
+
+export interface TextKind {
+  type: "text";
+  text: string;
+  /** Font family from the bundled set, e.g. "Inter". */
+  font: string;
+  /** World pixels. */
+  fontSize: number;
+  lineHeight: number;
+  color: Rgba8;
+  align: TextAlign;
+}
+
+export interface ShapeKind {
+  type: "shape";
+  shape: ShapeType;
+  fill: Rgba8;
+}
+
+export type LayerKind = ImageKind | TextKind | ShapeKind;
+
+/** Centre-based placement of the local box `0..width × 0..height`. */
+export interface Transform {
+  cx: number;
+  cy: number;
+  width: number;
+  height: number;
+  /** Clockwise, degrees (y down). */
+  rotationDeg: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
+/** Normalised source rectangle (0..1) of the oriented original. */
+export interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const CROP_FULL: CropRect = { x: 0, y: 0, w: 1, h: 1 };
+
+export type BlendMode = "normal" | "multiply" | "screen" | "overlay";
+export type TextAlign = "left" | "center" | "right";
+/** `model::ShapeKind` (the enum, not the layer kind). */
+export type ShapeType = "rect" | "ellipse";
+
+export type Mask =
+  | { type: "rect" }
+  | { type: "roundedRect"; radius: number }
+  | { type: "ellipse" }
+  | { type: "path"; commands: PathCmd[] };
+
+// ---- geometry.rs ------------------------------------------------------------
+
+/** Canvas `transform(a, b, c, d, e, f)` order. */
+export type Matrix = [number, number, number, number, number, number];
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type PathCmd =
+  | { op: "moveTo"; x: number; y: number }
+  | { op: "lineTo"; x: number; y: number }
+  | { op: "cubicTo"; x1: number; y1: number; x2: number; y2: number; x: number; y: number }
+  | { op: "close" };
+
+// ---- import.rs --------------------------------------------------------------
+
+export type SourceFormat = "jpeg" | "png" | "webp" | "heif";
+
+export interface ImportedAsset {
+  asset: AssetId;
+  format: SourceFormat;
+  /** Oriented size of the original. */
+  width: number;
+  height: number;
+  proxyPath: string;
+  thumbPath: string;
+  /** True if this hash was already imported (no work done). */
+  deduplicated: boolean;
+  decodeMs: number;
+  totalMs: number;
+}
+
+// ---- export.rs --------------------------------------------------------------
+
+export interface ExportReport {
+  /** In slide order. */
+  files: string[];
+  perSlideMs: number[];
+  totalMs: number;
+}
+
+// ---- store.rs ---------------------------------------------------------------
+
+// store.rs serialises Recovery with rename_all + rename_all_fields = camelCase.
+export type Recovery = { kind: "uncleanShutdown" } | { kind: "fromBackup"; keptAs: string };
+
+export interface OpenedProject {
+  project: Project;
+  recovery: Recovery | null;
+}
+
+// ---- gc.rs ------------------------------------------------------------------
+
+export interface GcReport {
+  assetsDeleted: number;
+  proxiesDeleted: number;
+  exportsDeleted: number;
+  bytesFreed: number;
+}
+
+// ---- docs/IPC.md (shell-only shapes) ----------------------------------------
+
+export interface PickedFile {
+  path: string;
+  mime: string;
+}
+
+export type ExportResult = ExportReport & {
+  cachePeakBytes: number;
+  cacheBudgetBytes: number;
+};
+
+export interface DeviceInfo {
+  platform: string;
+  model: string;
+  osVersion: string;
+  totalRamMb: number;
+}

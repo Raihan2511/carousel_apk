@@ -1,10 +1,15 @@
-import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-// @ts-expect-error type error without @types/node package
 import process from "node:process";
+import { defineConfig } from "vitest/config";
+
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
+// The wasm core (src/wasm/pkg, from `pnpm wasm`) is loaded by wasm-bindgen's
+// `--target web` init through `new URL(..., import.meta.url)`, which Vite
+// bundles natively: no wasm plugin needed.
+// `parity.html` (T3 parity page) is only served by the dev server; the build
+// input is index.html alone, so it never ships in the app.
 export default defineConfig(() => ({
   plugins: [react()],
 
@@ -25,8 +30,13 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. tell Vite to ignore watching `src-tauri` and Rust build output
+      ignored: ["**/src-tauri/**", "**/target/**"],
     },
+  },
+
+  test: {
+    include: ["src/**/*.test.ts"],
+    environment: "node",
   },
 }));

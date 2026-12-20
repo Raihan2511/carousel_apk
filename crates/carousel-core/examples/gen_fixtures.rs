@@ -1,0 +1,264 @@
+//! Generates the synthetic seam/parity fixtures (plan §7: no real photos).
+//!
+//! ```text
+//! cargo run -p carousel-core --example gen_fixtures [-- <fixtures_dir>]
+//! ```
+//!
+//! Writes `images/<assetId>.png` (assetId = BLAKE3 hex of the PNG bytes, like
+//! a real import) and `projects/<name>.json` (3-slide Portrait4x5), so the
+//! asset ids in the JSON always match the files. Default dir:
+//! `crates/carousel-core/tests/fixtures`. Re-running is idempotent.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use carousel_core::geometry::PathCmd;
+use carousel_core::model::{
+    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Mask, Project, Rgba8, ShapeKind, TextAlign, Transform,
+};
+use image::{ImageEncoder, Rgba, RgbaImage};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::env::args()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"));
+    fs::create_dir_all(dir.join("images"))?;
+    fs::create_dir_all(dir.join("projects"))?;
+
+    let checker = write_png(&dir, &checkerboard())?;
+    let gradient = write_png(&dir, &gradient())?;
+    let marker = write_png(&dir, &marker())?;
+
+    for project in [
+        transforms(&checker, &gradient, &marker),
+        crop(&gradient, &marker),
+        masks(&checker, &gradient, &marker),
+        text(),
+    ] {
+        let path = dir.join("projects").join(format!("{}.json", project.id));
+        fs::write(&path, serde_json::to_string_pretty(&project)? + "\n")?;
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
+// ---- images ----------------------------------------------------------------
+
+/// 256×256, 32 px squares, orange/navy.
+fn checkerboard() -> RgbaImage {
+    RgbaImage::from_fn(256, 256, |x, y| {
+        if (x / 32 + y / 32) % 2 == 0 { Rgba([255, 140, 0, 255]) } else { Rgba([20, 40, 120, 255]) }
+    })
+}
+
+/// 512×256: red rises left→right, green top→bottom, blue falls left→right.
+fn gradient() -> RgbaImage {
+    RgbaImage::from_fn(512, 256, |x, y| {
+        let r = (x * 255 / 511) as u8;
+        let g = (y * 255 / 255) as u8;
+        Rgba([r, g, 255 - r, 255])
+    })
+}
+
+/// 400×300 mid-grey with 40 px solid corner squares (10% of the width):
+/// red top-left, green top-right, blue bottom-left, magenta bottom-right.
+/// T3 locates these to check placement within ±1 px.
+fn marker() -> RgbaImage {
+    let (w, h, s) = (400, 300, 40);
+    RgbaImage::from_fn(w, h, |x, y| match (x < s, x >= w - s, y < s, y >= h - s) {
+        (true, _, true, _) => Rgba([255, 0, 0, 255]),
+        (_, true, true, _) => Rgba([0, 255, 0, 255]),
+        (true, _, _, true) => Rgba([0, 0, 255, 255]),
+        (_, true, _, true) => Rgba([255, 0, 255, 255]),
+        _ => Rgba([128, 128, 128, 255]),
+    })
+}
+
+struct Asset {
+    id: AssetId,
+    width: u32,
+    height: u32,
+}
+
+fn write_png(dir: &Path, img: &RgbaImage) -> Result<Asset, Box<dyn std::error::Error>> {
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes).write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgba8,
+    )?;
+    let id = blake3::hash(&bytes).to_hex().to_string();
+    let path = dir.join("images").join(format!("{id}.png"));
+    fs::write(&path, &bytes)?;
+    println!("wrote {}", path.display());
+    Ok(Asset { id: AssetId(id), width: img.width(), height: img.height() })
+}
+
+// ---- projects (world 3240×1350; seams at x = 1080 and 2160) ----------------
+
+fn project(id: &str, name: &str, background: Rgba8, layers: Vec<Layer>) -> Project {
+    let mut p = Project::new(id, Aspect::Portrait4x5, 3);
+    p.name = name.into();
+    p.background = background;
+    p.layers = layers;
+    p
+}
+
+fn tf(cx: f64, cy: f64, width: f64, height: f64, rotation_deg: f64, flip_x: bool, flip_y: bool) -> Transform {
+    Transform { cx, cy, width, height, rotation_deg, flip_x, flip_y }
+}
+
+fn layer(id: &str, kind: LayerKind, transform: Transform) -> Layer {
+    Layer { id: id.into(), kind, transform, opacity: 1.0, blend: BlendMode::Normal, mask: None }
+}
+
+fn image(a: &Asset, crop: CropRect) -> LayerKind {
+    LayerKind::Image { asset: a.id.clone(), src_width: a.width, src_height: a.height, crop }
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Rgba8 {
+    Rgba8 { r, g, b, a: 255 }
+}
+
+/// Rotated and flipped images straddling both seams.
+fn transforms(checker: &Asset, gradient: &Asset, marker: &Asset) -> Project {
+    let mut faded =
+        layer("marker-flip-y", image(marker, CropRect::FULL), tf(1080.0, 1100.0, 600.0, 450.0, 0.0, false, true));
+    faded.opacity = 0.8;
+    let mut multiplied =
+        layer("marker-rot90-flip-x", image(marker, CropRect::FULL), tf(2160.0, 330.0, 480.0, 360.0, 90.0, true, false));
+    multiplied.blend = BlendMode::Multiply;
+    project(
+        "transforms",
+        "Rotated and flipped across seams",
+        rgb(245, 240, 230),
+        vec![
+            layer("checker-rot30", image(checker, CropRect::FULL), tf(1080.0, 480.0, 700.0, 700.0, 30.0, false, false)),
+            layer(
+                "gradient-rot-15-flip-x",
+                image(gradient, CropRect::FULL),
+                tf(2160.0, 900.0, 900.0, 450.0, -15.0, true, false),
+            ),
+            faded,
+            multiplied,
+        ],
+    )
+}
+
+/// Cropped marker images across seams.
+fn crop(gradient: &Asset, marker: &Asset) -> Project {
+    project(
+        "crop",
+        "Cropped images across seams",
+        Rgba8::WHITE,
+        vec![
+            // Right 3/4 of the marker: green and magenta corners stay visible.
+            layer(
+                "marker-crop-right",
+                image(marker, CropRect { x: 0.25, y: 0.0, w: 0.75, h: 1.0 }),
+                tf(1080.0, 560.0, 800.0, 800.0, 0.0, false, false),
+            ),
+            // Bottom 3/4, rotated: blue and magenta corners stay visible.
+            layer(
+                "marker-crop-bottom-rot20",
+                image(marker, CropRect { x: 0.0, y: 0.25, w: 1.0, h: 0.75 }),
+                tf(2160.0, 420.0, 800.0, 450.0, 20.0, false, false),
+            ),
+            layer(
+                "gradient-crop-centre",
+                image(gradient, CropRect { x: 0.3, y: 0.1, w: 0.4, h: 0.5 }),
+                tf(2160.0, 1100.0, 640.0, 400.0, 0.0, false, false),
+            ),
+        ],
+    )
+}
+
+/// Rounded-rect, ellipse and path masks across seams, plus blend modes.
+fn masks(checker: &Asset, gradient: &Asset, marker: &Asset) -> Project {
+    let mut rounded =
+        layer("checker-rounded", image(checker, CropRect::FULL), tf(1080.0, 480.0, 800.0, 800.0, 0.0, false, false));
+    rounded.mask = Some(Mask::RoundedRect { radius: 160.0 });
+    let mut ellipse = layer(
+        "gradient-ellipse",
+        image(gradient, CropRect::FULL),
+        tf(2160.0, 900.0, 1000.0, 500.0, 10.0, false, false),
+    );
+    ellipse.mask = Some(Mask::Ellipse);
+    let mut tilted = layer(
+        "marker-rounded-rot-25",
+        image(marker, CropRect::FULL),
+        tf(1100.0, 1100.0, 480.0, 360.0, -25.0, false, false),
+    );
+    tilted.mask = Some(Mask::RoundedRect { radius: 60.0 });
+    tilted.blend = BlendMode::Overlay;
+    let mut triangle =
+        layer("checker-triangle", image(checker, CropRect::FULL), tf(2160.0, 1180.0, 360.0, 300.0, 0.0, false, false));
+    triangle.mask = Some(Mask::Path {
+        commands: vec![
+            PathCmd::MoveTo { x: 180.0, y: 0.0 },
+            PathCmd::LineTo { x: 360.0, y: 300.0 },
+            PathCmd::LineTo { x: 0.0, y: 300.0 },
+            PathCmd::Close,
+        ],
+    });
+    let mut glow = layer(
+        "ellipse-screen",
+        LayerKind::Shape { shape: ShapeKind::Ellipse, fill: rgb(255, 200, 0) },
+        tf(2160.0, 300.0, 500.0, 300.0, 0.0, false, false),
+    );
+    glow.opacity = 0.6;
+    glow.blend = BlendMode::Screen;
+    project("masks", "Masks across seams", rgb(20, 24, 32), vec![rounded, ellipse, tilted, triangle, glow])
+}
+
+/// Multi-line text straddling seams, over and under shapes.
+fn text() -> Project {
+    let mut card = layer(
+        "card",
+        LayerKind::Shape { shape: ShapeKind::Rect, fill: rgb(30, 90, 200) },
+        tf(1080.0, 600.0, 900.0, 560.0, 5.0, false, false),
+    );
+    card.opacity = 0.9;
+    let mut blob = layer(
+        "blob-multiply",
+        LayerKind::Shape { shape: ShapeKind::Ellipse, fill: rgb(230, 60, 90) },
+        tf(2160.0, 350.0, 500.0, 400.0, 0.0, false, false),
+    );
+    blob.blend = BlendMode::Multiply;
+    project(
+        "text",
+        "Text across seams",
+        rgb(250, 250, 250),
+        vec![
+            card,
+            blob,
+            layer(
+                "headline",
+                LayerKind::Text {
+                    text: "Seamless carousels\nacross every seam".into(),
+                    font: "Inter".into(),
+                    font_size: 96.0,
+                    line_height: 1.2,
+                    color: Rgba8::WHITE,
+                    align: TextAlign::Center,
+                },
+                tf(1080.0, 600.0, 1000.0, 260.0, 0.0, false, false),
+            ),
+            layer(
+                "caption",
+                LayerKind::Text {
+                    text: "Swipe right: the picture keeps going, and every line break stays exactly where you put it."
+                        .into(),
+                    font: "Inter".into(),
+                    font_size: 56.0,
+                    line_height: 1.3,
+                    color: rgb(25, 25, 35),
+                    align: TextAlign::Right,
+                },
+                tf(2160.0, 1080.0, 900.0, 300.0, -8.0, false, false),
+            ),
+        ],
+    )
+}

@@ -1,0 +1,47 @@
+[package]
+name = "carousel-core"
+description = "Carousel Studio engine: document model, geometry, import, export. No Tauri."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["engine"]
+# `engine` = everything that touches pixels or the filesystem.
+# Without it only `model` + `geometry` compile, which is what carousel-wasm uses.
+engine = [
+  "dep:image", "dep:jpeg-decoder", "dep:kamadak-exif", "dep:qcms", "dep:fast_image_resize",
+  "dep:tiny-skia", "dep:cosmic-text", "dep:blake3", "dep:serde_json", "dep:log",
+]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
+jpeg-decoder = { version = "0.3", optional = true }
+kamadak-exif = { version = "0.6", optional = true }
+qcms = { version = "0.3", optional = true }
+fast_image_resize = { version = "5", optional = true }
+tiny-skia = { version = "0.11", optional = true }
+# No `fontconfig`: text uses only the bundled fonts in assets/fonts.
+cosmic-text = { version = "0.14", default-features = false, features = ["std", "swash"], optional = true }
+# `pure`: no C. Otherwise blake3 compiles NEON C on aarch64 and the core needs an NDK clang.
+blake3 = { version = "1", features = ["pure"], optional = true }
+serde_json = { version = "1", optional = true }
+log = { version = "0.4", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Pixel tests and fixture tools need the engine; `--no-default-features` skips them.
+[[example]]
+name = "gen_fixtures"
+required-features = ["engine"]
+
+[[example]]
+name = "render_fixture"
+required-features = ["engine"]
+
+[[test]]
+name = "seam"
+required-features = ["engine"]

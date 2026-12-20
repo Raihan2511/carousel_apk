@@ -1,0 +1,174 @@
+//! Asset mark-and-sweep, proxy trimming and export cleanup (lane A2).
+//! Ages are driven by a fake clock against real file mtimes.
+#![cfg(feature = "engine")]
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use carousel_core::gc::{ASSET_GRACE_MS, sweep, sweep_with_proxy_limit};
+use carousel_core::model::{Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Transform};
+use carousel_core::platform::{AppDirs, Clock};
+use carousel_core::store::save_project;
+
+const HOUR: u64 = 60 * 60 * 1000;
+
+struct FakeClock(u64);
+impl Clock for FakeClock {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+fn app_dirs(root: &Path) -> AppDirs {
+    AppDirs { data: root.join("data"), cache: root.join("cache") }
+}
+
+fn id(n: u32) -> AssetId {
+    AssetId(format!("{n:064x}"))
+}
+
+fn at_ms(ms: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_millis(ms)
+}
+
+fn set_mtime(path: &Path, ms: u64) {
+    // Directories can be opened read-only and still have their times set by the owner.
+    let f = if path.is_dir() { fs::File::open(path) } else { fs::File::options().write(true).open(path) };
+    f.unwrap().set_modified(at_ms(ms)).unwrap();
+}
+
+fn file(path: &Path, len: usize, mtime_ms: u64) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, vec![7u8; len]).unwrap();
+    set_mtime(path, mtime_ms);
+}
+
+/// Original + proxy + thumb, all with `mtime_ms`.
+fn asset(dirs: &AppDirs, n: u32, mtime_ms: u64) {
+    file(&dirs.asset_original(&id(n)), 1000, mtime_ms);
+    file(&dirs.asset_proxy(&id(n)), 100, mtime_ms);
+    file(&dirs.asset_thumb(&id(n)), 10, mtime_ms);
+}
+
+fn project_using(pid: &str, assets: &[u32]) -> Project {
+    let mut p = Project::new(pid, Aspect::Portrait4x5, 2);
+    for &n in assets {
+        p.layers.push(Layer {
+            id: format!("l{n}"),
+            kind: LayerKind::Image { asset: id(n), src_width: 10, src_height: 10, crop: CropRect::FULL },
+            transform: Transform {
+                cx: 5.0,
+                cy: 5.0,
+                width: 10.0,
+                height: 10.0,
+                rotation_deg: 0.0,
+                flip_x: false,
+                flip_y: false,
+            },
+            opacity: 1.0,
+            blend: BlendMode::Normal,
+            mask: None,
+        });
+    }
+    p
+}
+
+fn exists(dirs: &AppDirs, n: u32) -> (bool, bool, bool) {
+    (dirs.asset_original(&id(n)).exists(), dirs.asset_proxy(&id(n)).exists(), dirs.asset_thumb(&id(n)).exists())
+}
+
+#[test]
+fn sweeps_only_old_unreferenced_assets() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    let old = now - ASSET_GRACE_MS - HOUR;
+    let young = now - ASSET_GRACE_MS + HOUR;
+
+    asset(&dirs, 1, old); // referenced by project.json
+    asset(&dirs, 2, old); // referenced only by the .bak
+    asset(&dirs, 3, old); // unreferenced and old: goes
+    asset(&dirs, 4, young); // unreferenced but within grace: stays
+    asset(&dirs, 5, old); // referenced by a project.json that is truncated
+    file(&dirs.assets().join("stale.orig.tmp"), 50, old);
+
+    save_project(&dirs, &project_using("p1", &[2])).unwrap();
+    save_project(&dirs, &project_using("p1", &[1])).unwrap(); // .bak now holds asset 2
+    save_project(&dirs, &project_using("p2", &[5])).unwrap();
+    let p2 = dirs.projects().join("p2").join("project.json");
+    let json = fs::read_to_string(&p2).unwrap();
+    fs::write(&p2, &json[..json.find(&id(5).0).unwrap() + 64 + 2]).unwrap();
+    assert!(serde_json::from_str::<serde_json::Value>(&fs::read_to_string(&p2).unwrap()).is_err());
+
+    let report = sweep(&dirs, &FakeClock(now), 7 * 24 * HOUR).unwrap();
+    assert_eq!(exists(&dirs, 1), (true, true, true));
+    assert_eq!(exists(&dirs, 2), (true, true, true));
+    assert_eq!(exists(&dirs, 3), (false, false, false));
+    assert_eq!(exists(&dirs, 4), (true, true, true));
+    assert_eq!(exists(&dirs, 5), (true, true, true), "unsure means keep");
+    assert!(!dirs.assets().join("stale.orig.tmp").exists());
+    assert_eq!(report.assets_deleted, 1);
+    assert_eq!(report.proxies_deleted, 2, "its proxy and thumbnail");
+    assert_eq!(report.exports_deleted, 0);
+    assert_eq!(report.bytes_freed, 1000 + 100 + 10 + 50);
+
+    // Later, once the young one ages out and p1 is gone, both go.
+    fs::remove_dir_all(dirs.projects().join("p1")).unwrap();
+    let report = sweep(&dirs, &FakeClock(now + 2 * HOUR), 7 * 24 * HOUR).unwrap();
+    assert_eq!(report.assets_deleted, 3);
+    assert_eq!(exists(&dirs, 4), (false, false, false));
+    assert!(exists(&dirs, 5).0);
+}
+
+#[test]
+fn no_projects_and_no_dirs_is_fine() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let report = sweep(&dirs, &FakeClock(10 * ASSET_GRACE_MS), 0).unwrap();
+    assert_eq!((report.assets_deleted, report.proxies_deleted, report.exports_deleted), (0, 0, 0));
+}
+
+#[test]
+fn proxies_are_trimmed_oldest_first_above_the_limit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    for i in 0..5u32 {
+        // Proxies whose originals are fresh: only the size limit applies.
+        file(&dirs.asset_original(&id(i)), 10, now);
+        file(&dirs.asset_proxy(&id(i)), 100, now - HOUR * u64::from(10 - i));
+    }
+    let report = sweep_with_proxy_limit(&dirs, &FakeClock(now), HOUR, 250).unwrap();
+    assert_eq!(report.proxies_deleted, 3);
+    assert_eq!(report.bytes_freed, 300);
+    assert_eq!(report.assets_deleted, 0);
+    let left: Vec<bool> = (0..5).map(|i| dirs.asset_proxy(&id(i)).exists()).collect();
+    assert_eq!(left, [false, false, false, true, true]);
+
+    // Under the limit nothing moves.
+    let report = sweep_with_proxy_limit(&dirs, &FakeClock(now), HOUR, 250).unwrap();
+    assert_eq!(report.proxies_deleted, 0);
+}
+
+#[test]
+fn old_exports_are_deleted_new_ones_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    let old = dirs.exports().join("export-old");
+    let new = dirs.exports().join("export-new");
+    file(&old.join("carousel_01.jpg"), 300, now);
+    file(&old.join("carousel_02.jpg"), 200, now);
+    file(&new.join("carousel_01.jpg"), 300, now);
+    file(&dirs.exports().join("stray.jpg"), 40, now - 3 * HOUR);
+    set_mtime(&old, now - 3 * HOUR);
+    set_mtime(&new, now - HOUR / 2);
+
+    let report = sweep(&dirs, &FakeClock(now), HOUR).unwrap();
+    assert!(!old.exists());
+    assert!(new.join("carousel_01.jpg").is_file());
+    assert!(!dirs.exports().join("stray.jpg").exists());
+    assert_eq!(report.exports_deleted, 2);
+    assert_eq!(report.bytes_freed, 540);
+}

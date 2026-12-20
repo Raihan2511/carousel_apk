@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "id": "masks",
+  "name": "Masks across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 20,
+    "g": 24,
+    "b": 32,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "checker-rounded",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 480.0,
+        "width": 800.0,
+        "height": 800.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 160.0
+      }
+    },
+    {
+      "id": "gradient-ellipse",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 900.0,
+        "width": 1000.0,
+        "height": 500.0,
+        "rotationDeg": 10.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "ellipse"
+      }
+    },
+    {
+      "id": "marker-rounded-rot-25",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 1100.0,
+        "cy": 1100.0,
+        "width": 480.0,
+        "height": 360.0,
+        "rotationDeg": -25.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "overlay",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 60.0
+      }
+    },
+    {
+      "id": "checker-triangle",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 1180.0,
+        "width": 360.0,
+        "height": 300.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "path",
+        "commands": [
+          {
+            "op": "moveTo",
+            "x": 180.0,
+            "y": 0.0
+          },
+          {
+            "op": "lineTo",
+            "x": 360.0,
+            "y": 300.0
+          },
+          {
+            "op": "lineTo",
+            "x": 0.0,
+            "y": 300.0
+          },
+          {
+            "op": "close"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ellipse-screen",
+      "kind": {
+        "type": "shape",
+        "shape": "ellipse",
+        "fill": {
+          "r": 255,
+          "g": 200,
+          "b": 0,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 300.0,
+        "width": 500.0,
+        "height": 300.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 0.6,
+      "blend": "screen",
+      "mask": null
+    }
+  ]
+}

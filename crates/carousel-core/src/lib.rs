@@ -1,0 +1,36 @@
+//! carousel-core: the Carousel Studio engine.
+//!
+//! **Must never depend on Tauri** (plan §1, test P0-13). Platform needs go
+//! through the traits in [`platform`].
+//!
+//! Without the default `engine` feature only [`model`] and [`geometry`]
+//! compile; that is what `carousel-wasm` builds for the preview.
+
+pub mod error;
+pub mod geometry;
+pub mod model;
+pub mod platform;
+
+// ---- lane A1: rendering, export, text --------------------------------------
+#[cfg(feature = "engine")]
+pub mod export;
+#[cfg(feature = "engine")]
+pub mod render;
+#[cfg(feature = "engine")]
+pub mod text;
+
+// ---- lane A2: import pipeline, cache, storage ------------------------------
+#[cfg(feature = "engine")]
+pub mod cache;
+#[cfg(feature = "engine")]
+pub mod color;
+#[cfg(feature = "engine")]
+pub mod gc;
+#[cfg(feature = "engine")]
+pub mod import;
+#[cfg(feature = "engine")]
+pub mod orient;
+#[cfg(feature = "engine")]
+pub mod store;
+
+pub use error::{Error, Result};

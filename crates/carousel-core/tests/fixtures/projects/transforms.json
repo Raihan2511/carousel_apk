@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "id": "transforms",
+  "name": "Rotated and flipped across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 245,
+    "g": 240,
+    "b": 230,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "checker-rot30",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 480.0,
+        "width": 700.0,
+        "height": 700.0,
+        "rotationDeg": 30.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null
+    },
+    {
+      "id": "gradient-rot-15-flip-x",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 900.0,
+        "width": 900.0,
+        "height": 450.0,
+        "rotationDeg": -15.0,
+        "flipX": true,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null
+    },
+    {
+      "id": "marker-flip-y",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 1100.0,
+        "width": 600.0,
+        "height": 450.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": true
+      },
+      "opacity": 0.8,
+      "blend": "normal",
+      "mask": null
+    },
+    {
+      "id": "marker-rot90-flip-x",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 330.0,
+        "width": 480.0,
+        "height": 360.0,
+        "rotationDeg": 90.0,
+        "flipX": true,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "multiply",
+      "mask": null
+    }
+  ]
+}

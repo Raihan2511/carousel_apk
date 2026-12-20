@@ -1,0 +1,264 @@
+//! LANE A1. Text is laid out and rasterised ONLY here (cosmic-text, bundled
+//! fonts), for both export and preview, so line breaks cannot drift.
+//!
+//! Layout always happens at export metrics (scale 1.0); `scale` only changes
+//! the size glyphs are rasterised at. So the preview bitmap at any scale has
+//! exactly the export's line breaks.
+
+use std::sync::Mutex;
+
+use cosmic_text::{Align, Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Wrap, fontdb};
+
+use crate::error::{Error, Result};
+use crate::model::{Layer, LayerKind, TextAlign};
+
+/// Bundled faces (assets/fonts, SIL OFL 1.1, see `OFL-Inter.txt`).
+const BUNDLED: &[&[u8]] = &[
+    include_bytes!("../../../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/Inter-Bold.ttf"),
+];
+
+/// Family used for generic names and as the fallback for unknown ones.
+const DEFAULT_FAMILY: &str = "Inter";
+
+/// Fixed so layout never depends on the device's language settings.
+const LOCALE: &str = "en-US";
+
+/// The bundled fonts (assets/fonts, OFL). No system fonts, ever.
+pub struct FontSet {
+    inner: Mutex<Shaper>,
+}
+
+struct Shaper {
+    fonts: FontSystem,
+    glyphs: SwashCache,
+}
+
+impl FontSet {
+    /// Fonts compiled into the binary.
+    pub fn bundled() -> Self {
+        let mut db = fontdb::Database::new();
+        for face in BUNDLED {
+            db.load_font_data(face.to_vec());
+        }
+        db.set_sans_serif_family(DEFAULT_FAMILY);
+        db.set_serif_family(DEFAULT_FAMILY);
+        db.set_monospace_family(DEFAULT_FAMILY);
+        db.set_cursive_family(DEFAULT_FAMILY);
+        db.set_fantasy_family(DEFAULT_FAMILY);
+        Self {
+            inner: Mutex::new(Shaper {
+                fonts: FontSystem::new_with_locale_and_db(LOCALE.to_owned(), db),
+                glyphs: SwashCache::new(),
+            }),
+        }
+    }
+
+    /// Family names available to text layers, sorted.
+    pub fn families(&self) -> Vec<String> {
+        let shaper = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let mut names: Vec<String> =
+            shaper.fonts.db().faces().flat_map(|f| f.families.iter().map(|(name, _)| name.clone())).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+}
+
+/// Rasterise a text layer's local box at `scale` (1.0 = export size) into a
+/// straight-alpha RGBA image of size ceil(width·scale) × ceil(height·scale).
+/// The preview shows this bitmap; export draws the same glyphs at scale 1.0.
+///
+/// `lineHeight` is a multiple of `fontSize` (like CSS unitless line-height).
+/// Text overflowing the box is clipped, not resized.
+pub fn render_text_layer(layer: &Layer, scale: f32, fonts: &FontSet) -> Result<image::RgbaImage> {
+    let LayerKind::Text { text, font, font_size, line_height, color, align } = &layer.kind else {
+        return Err(Error::Render(format!("layer {} is not a text layer", layer.id)));
+    };
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(Error::Render(format!("text scale {scale} must be positive")));
+    }
+    let box_w = layer.transform.width.abs() as f32;
+    let box_h = layer.transform.height.abs() as f32;
+    let out_w = (box_w * scale).ceil().max(1.0) as u32;
+    let out_h = (box_h * scale).ceil().max(1.0) as u32;
+    if !(font_size.is_finite() && *font_size > 0.0 && line_height.is_finite() && *line_height > 0.0) {
+        return Err(Error::Render(format!("layer {}: fontSize and lineHeight must be positive", layer.id)));
+    }
+
+    let mut guard = fonts.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let Shaper { fonts: font_system, glyphs } = &mut *guard;
+
+    // Layout at export metrics; only rasterisation is scaled.
+    let mut buffer = Buffer::new(font_system, Metrics::new(*font_size, font_size * line_height));
+    buffer.set_wrap(font_system, Wrap::WordOrGlyph);
+    buffer.set_size(font_system, Some(box_w), Some(box_h));
+    buffer.set_text(font_system, text, &Attrs::new().family(Family::Name(font)), Shaping::Advanced);
+    let align = match align {
+        TextAlign::Left => Align::Left,
+        TextAlign::Center => Align::Center,
+        TextAlign::Right => Align::Right,
+    };
+    for line in buffer.lines.iter_mut() {
+        line.set_align(Some(align));
+    }
+    buffer.shape_until_scroll(font_system, false);
+
+    // Premultiplied coverage accumulated in f32, so overlapping glyph boxes
+    // composite exactly and the straight colour comes back unchanged.
+    let mut acc = vec![[0f32; 4]; (out_w * out_h) as usize];
+    let base = [color.r as f32 / 255.0, color.g as f32 / 255.0, color.b as f32 / 255.0, color.a as f32 / 255.0];
+    for run in buffer.layout_runs() {
+        let line_y = (run.line_y * scale).round() as i32;
+        for glyph in run.glyphs.iter() {
+            let physical = glyph.physical((0.0, 0.0), scale);
+            let Some(image) = glyphs.get_image(font_system, physical.cache_key) else { continue };
+            let x0 = physical.x + image.placement.left;
+            let y0 = line_y + physical.y - image.placement.top;
+            let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
+            for gy in 0..gh {
+                let y = y0 + gy;
+                if y < 0 || y >= out_h as i32 {
+                    continue;
+                }
+                for gx in 0..gw {
+                    let x = x0 + gx;
+                    if x < 0 || x >= out_w as i32 {
+                        continue;
+                    }
+                    let i = (gy * gw + gx) as usize;
+                    let src = match image.content {
+                        SwashContent::Mask => {
+                            let a = base[3] * image.data[i] as f32 / 255.0;
+                            [base[0] * a, base[1] * a, base[2] * a, a]
+                        }
+                        SwashContent::Color => {
+                            let p = &image.data[i * 4..i * 4 + 4];
+                            let a = p[3] as f32 / 255.0 * base[3];
+                            [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
+                        }
+                        // Only requested by subpixel rendering, which we never ask for.
+                        SwashContent::SubpixelMask => continue,
+                    };
+                    let dst = &mut acc[(y as u32 * out_w + x as u32) as usize];
+                    let inv = 1.0 - src[3];
+                    for c in 0..4 {
+                        dst[c] = src[c] + dst[c] * inv;
+                    }
+                }
+            }
+        }
+    }
+
+    // Transparent pixels keep the text colour so non-premultiplying resamplers
+    // do not fringe dark.
+    let mut out = image::RgbaImage::new(out_w, out_h);
+    for (px, p) in out.pixels_mut().zip(acc.iter()) {
+        let a = p[3];
+        *px = if a <= 0.0 {
+            image::Rgba([color.r, color.g, color.b, 0])
+        } else {
+            image::Rgba([to_u8(p[0] / a), to_u8(p[1] / a), to_u8(p[2] / a), to_u8(a)])
+        };
+    }
+    Ok(out)
+}
+
+fn to_u8(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{BlendMode, Rgba8, Transform};
+
+    fn text_layer(text: &str, w: f64, h: f64, align: TextAlign) -> Layer {
+        Layer {
+            id: "t".into(),
+            kind: LayerKind::Text {
+                text: text.into(),
+                font: "Inter".into(),
+                font_size: 48.0,
+                line_height: 1.2,
+                color: Rgba8 { r: 200, g: 30, b: 60, a: 255 },
+                align,
+            },
+            transform: Transform {
+                cx: 0.0,
+                cy: 0.0,
+                width: w,
+                height: h,
+                rotation_deg: 0.0,
+                flip_x: false,
+                flip_y: false,
+            },
+            opacity: 1.0,
+            blend: BlendMode::Normal,
+            mask: None,
+        }
+    }
+
+    fn ink_rows(img: &image::RgbaImage) -> Vec<u32> {
+        (0..img.height()).filter(|&y| (0..img.width()).any(|x| img.get_pixel(x, y)[3] > 0)).collect()
+    }
+
+    #[test]
+    fn only_bundled_fonts_are_loaded() {
+        assert_eq!(FontSet::bundled().families(), vec!["Inter".to_string()]);
+    }
+
+    #[test]
+    fn size_is_ceil_of_scaled_box_and_output_is_deterministic() {
+        let fonts = FontSet::bundled();
+        let layer = text_layer("Hello seam", 300.5, 100.2, TextAlign::Left);
+        let a = render_text_layer(&layer, 1.0, &fonts).unwrap();
+        assert_eq!(a.dimensions(), (301, 101));
+        assert!(a.pixels().any(|p| p[3] == 255), "glyphs should have solid interiors");
+        let b = render_text_layer(&layer, 1.0, &FontSet::bundled()).unwrap();
+        assert_eq!(a.as_raw(), b.as_raw());
+        let half = render_text_layer(&layer, 0.5, &fonts).unwrap();
+        assert_eq!(half.dimensions(), (151, 51));
+    }
+
+    #[test]
+    fn colour_survives_unchanged_where_ink_is() {
+        let img =
+            render_text_layer(&text_layer("III", 200.0, 80.0, TextAlign::Left), 1.0, &FontSet::bundled()).unwrap();
+        assert!(img.pixels().filter(|p| p[3] > 0).all(|p| p[0] == 200 && p[1] == 30 && p[2] == 60));
+    }
+
+    #[test]
+    fn wraps_to_box_width_and_line_breaks_do_not_depend_on_scale() {
+        let fonts = FontSet::bundled();
+        let layer = text_layer("one two three four five six seven", 260.0, 400.0, TextAlign::Left);
+        let lines_at = |scale: f32| {
+            let img = render_text_layer(&layer, scale, &fonts).unwrap();
+            // Count bands of inked rows separated by blank rows.
+            let rows = ink_rows(&img);
+            1 + rows.windows(2).filter(|w| w[1] > w[0] + 1).count()
+        };
+        let at_1 = lines_at(1.0);
+        assert!(at_1 >= 3, "expected wrapping, got {at_1} lines");
+        assert_eq!(lines_at(0.37), at_1);
+        assert_eq!(lines_at(2.0), at_1);
+    }
+
+    #[test]
+    fn alignment_moves_ink() {
+        let fonts = FontSet::bundled();
+        let first_ink_x = |align| {
+            let img = render_text_layer(&text_layer("Hi", 400.0, 80.0, align), 1.0, &fonts).unwrap();
+            (0..img.width()).find(|&x| (0..img.height()).any(|y| img.get_pixel(x, y)[3] > 0)).unwrap()
+        };
+        let (l, c, r) = (first_ink_x(TextAlign::Left), first_ink_x(TextAlign::Center), first_ink_x(TextAlign::Right));
+        assert!(l < c && c < r, "left {l} centre {c} right {r}");
+    }
+
+    #[test]
+    fn non_text_layer_is_an_error() {
+        let mut layer = text_layer("x", 10.0, 10.0, TextAlign::Left);
+        layer.kind = LayerKind::Shape { shape: crate::model::ShapeKind::Rect, fill: Rgba8::BLACK };
+        assert!(render_text_layer(&layer, 1.0, &FontSet::bundled()).is_err());
+    }
+}

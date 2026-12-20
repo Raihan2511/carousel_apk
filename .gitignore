@@ -19,6 +19,8 @@ target/
 node_modules/
 dist/
 dist-ssr/
+src/wasm/pkg/
+*.tsbuildinfo
 *.local
 .vite/
 playwright-report/

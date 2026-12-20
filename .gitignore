@@ -1,0 +1,37 @@
+# --- Claude Code / rnd-kit (local setup, not published) ---
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# --- Android / Gradle ---
+.gradle/
+build/
+*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# --- Signing keys and secrets ---
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+.env
+.env.*
+
+# --- Logs ---
+*.log

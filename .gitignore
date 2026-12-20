@@ -11,7 +11,18 @@ Thumbs.db
 *.iml
 *.swp
 
-# --- Android / Gradle ---
+# --- Rust ---
+target/
+**/*.rs.bk
+
+# --- Node / web ---
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+
+# --- Android / Gradle / Tauri build output ---
 .gradle/
 build/
 */build/
@@ -25,13 +36,34 @@ local.properties
 *.dex
 output-metadata.json
 
-# --- Signing keys and secrets ---
+# --- Signing keys and secrets: never committed ---
 *.jks
 *.keystore
+*.p12
+*.pem
+key.properties
 keystore.properties
+**/release-signing.*
 google-services.json
 .env
 .env.*
+
+# --- Personal images: ignored by default, any case ---
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[hH][eE][iI][cC]
+*.[hH][eE][iI][fF]
+*.[wW][eE][bB][pP]
+*.[dD][nN][gG]
+# ...allowed back only for app assets and synthetic test fixtures
+!assets/**
+!crates/**/tests/fixtures/**
+
+# --- Runtime folders that may hold personal photos ---
+exports/
+samples/
+*.carousel/
 
 # --- Logs ---
 *.log

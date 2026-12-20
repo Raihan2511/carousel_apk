@@ -1,9 +1,10 @@
 [package]
 name = "carousel-studio"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-edition = "2024"
+description = "Carousel Studio: offline seamless Instagram carousel maker"
+authors = ["Raihan2511"]
+edition.workspace = true
+license.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -18,16 +19,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
+# protocol-asset: convertFileSrc for proxies, text bitmaps and exports,
+# scoped in tauri.conf.json to $APPCACHE and $APPDATA.
+tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+log = "0.4"
+carousel-core = { path = "../crates/carousel-core" }
+tauri-plugin-android-media = { path = "plugins/tauri-plugin-android-media" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
 
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true
+# Desktop file dialog for `pick_images` (Android uses the Photo Picker).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-dialog = "2"

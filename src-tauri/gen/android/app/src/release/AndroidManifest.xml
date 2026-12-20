@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Release-only manifest overlay (merged over src/main for the release build
+  type). Phase 0 test P0-10: the app is fully offline, so release builds drop
+  android.permission.INTERNET, including any copy merged in from a library.
+  Debug builds keep it, because `tauri android dev` loads the UI from the dev
+  server over the network.
+
+  TO FLIP (if P0-10 shows Tauri's local asset/IPC loading needs INTERNET):
+  comment out the <uses-permission> line below (or delete this file) and
+  rebuild. The CSP plus the absence of any network code then remains the
+  offline guarantee (plan §2). Verify either way with:
+    aapt dump permissions <release.apk>
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>

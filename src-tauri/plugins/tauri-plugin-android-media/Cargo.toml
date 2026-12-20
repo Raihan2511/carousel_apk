@@ -1,0 +1,17 @@
+[package]
+name = "tauri-plugin-android-media"
+description = "Carousel Studio's Android glue: Photo Picker, HEIC decode, MediaStore, share intent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# Tauri requires `links` to equal the package name; it is how the Android
+# library path reaches the app's generated Gradle settings.
+links = "tauri-plugin-android-media"
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

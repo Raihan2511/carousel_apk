@@ -1,14 +1,52 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+//! Carousel Studio's Tauri shell: thin commands over carousel-core (plan §1).
+
+mod commands;
+mod logging;
+mod platform;
+mod state;
+
+use std::sync::Arc;
+
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+    logging::init();
+
+    let builder = tauri::Builder::default().plugin(tauri_plugin_android_media::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+
+    builder
+        .setup(|app| {
+            // No carousel-core call happens here; engine objects are built on
+            // first use (see state.rs).
+            let state = state::AppState::new(app.handle())?;
+            log::info!(
+                target: logging::TAG,
+                "start data={} cache={}",
+                state.dirs.data.display(),
+                state.dirs.cache.display()
+            );
+            app.manage::<state::Shared>(Arc::new(state));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::pick_images,
+            commands::import_files,
+            commands::proxy_info,
+            commands::new_project,
+            commands::save_project,
+            commands::open_project,
+            commands::close_project,
+            commands::list_projects,
+            commands::export_project,
+            commands::render_text_preview,
+            commands::save_to_gallery,
+            commands::share_slides,
+            commands::gc_sweep,
+            commands::device_info,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

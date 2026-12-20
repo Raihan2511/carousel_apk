@@ -67,7 +67,9 @@ carousels, not SCRL's branding.
    Inside the app everything is 8-bit sRGB. The proxies are sRGB, so the WebView shows the same colours
    as the export. Exports are JPEG q92 with an **embedded sRGB ICC profile**. P3 photos from Pixel,
    Samsung or iPhone come out correct, not washed out.
-5. **Privacy:** exports and proxies **strip all EXIF**, GPS included.
+5. **Privacy:** exports and proxies carry **no EXIF from the source photos**, GPS included. Exports
+   get one minimal EXIF block with only a capture time (export time + i s), because Android's gallery
+   orders photos by EXIF date and ignores one the app supplies (found in Phase 0, P0-8).
 6. **Store:** the original goes to `assets/<blake3>.orig` (byte copy, content-addressed, so duplicates are
    free). Also write `proxies/<blake3>_1600.jpg` (sRGB, ≤1600 px long edge, already rotated) and a 256 px thumbnail.
 
@@ -154,7 +156,8 @@ limits.
   bug can't hide by being the same on both sides.
 - **T3 preview/export parity:** fixture projects with high-contrast corner markers, rendered by Konva
   (Playwright, Chromium, at 1080 scale) and by the core. Pass when: **marker positions are within ±1 px**,
-  and the **mean absolute error is ≤ 2/255 per channel** on flat areas. Covers transforms, crop, masks and text.
+  the **mean absolute error is ≤ 2/255 per channel** on flat areas, and the **worst 32 px tile is ≤ 2/255**
+  (added after negative controls: a whole-slide mean alone still passed with a text layer missing). Covers transforms, crop, masks and text.
 - **T4 device:** the checklist in §9.
 
 ## 9. Phase 0: feasibility (must all pass before any feature work)

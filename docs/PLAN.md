@@ -193,13 +193,36 @@ finds the root cause before any redesign. Results go in `docs/PHASE0_RESULTS.md`
 
 ## 10. Later phases (only after Phase 0 passes)
 
+Revised on 2026-12-20 after the market research in [RESEARCH.md](RESEARCH.md).
+
+**Decisions**
+- **100% free.** No ads, no watermark, no account, no in-app purchase, and no billing library, so the app
+  keeps no internet permission.
+- **New projects default to 3:4 (1080×1440).** 4:5 and 1:1 stay available. If the phone check shows
+  Instagram crops 3:4 carousels, the default goes back to 4:5.
+- **Positioning:** *"Seamless carousels that never cut a face, never lose your work and never leave your
+  phone."* Built on four ideas:
+  - **Seam Safe:** warns when a face or text sits on a cut, and previews Instagram's crops.
+  - **One canvas, every format:** Instagram, TikTok 9:16, and a panning Panorama Reel MP4.
+  - **Photo dump in one tap:** rule-based layouts, not branded as AI.
+  - **Trust by design:** autosave, undo, a quality report, offline.
+- We copy the idea of the category, never SCRL's name (a registered trademark), look or templates. All
+  templates, stickers, frames and filters are our own.
+
 | Phase | Work | Agents |
 |---|---|---|
-| 1 · MVP | Editor: import, move/scale/rotate, seam guides and snapping, export, save, share, project list | `architect`, then parallel `builder` lanes: A `crates/` · B `src/editor` · C `src-tauri` + Kotlin · D `src/projects`. Then `integrator` and `review-gate`. |
-| 2 · Editor | Text, layers, undo/redo, backgrounds, crop and mask UI | `builder` lanes |
-| 3 · Templates | JSON templates: travel, scrapbook, cinematic, minimal | `builder`, `scribe` |
-| 4 · Smart, on-device | Palette, auto-layout, face-aware seam warning, background removal | `scout-web`, `builder`, `diagnostician` |
-| 5 · Polish | macOS build, release signing (key outside the repo), icon | `setup-runner`, `committer` |
+| 0 · finish | On a real phone: speed, pinch by hand, Instagram composer with 10 slides in order, and **a real 3:4 carousel post to confirm Instagram keeps 3:4** | `harness-runner` |
+| 1 · Editor MVP | Projects screen; slide editor (zoom, swipe, whole-panorama overview); layers list (reorder, lock, hide, delete, duplicate); undo/redo; snapping to seams, centres and edges; aspect and slide-count choice (3:4 default); real text tool (fonts, weight); Instagram swipe preview; export/save/share; **Seam Safe v1** (seam lines, snapping, warning when text sits on a cut); export quality report | `architect`, then parallel `builder` lanes (UI shell · editor · core text/model · Kotlin), then `integrator` and `review-gate` |
+| 2 · Collage kit | Grid layouts inside and across slides (image layers + masks + crop); crop-in-frame; masks (rounded, circle, arch, blob); borders and frames (thin, film, polaroid, torn edge); backgrounds (colour, gradient, blurred photo, paper); our own SVG stickers and shapes; 8–12 LUT filters with previews rendered by the core | `builder` lanes |
+| 3 · Templates + Smart | About 30 of our own JSON templates (photo dump, travel, panorama reveal, before/after, step-by-step text, minimal/film); "photo dump in one tap" layouts; **Seam Safe v2** with on-device face detection (ML Kit, bundled model); profile grid thumbnail preview | `scout-web`, `builder` |
+| 4 · Every format | TikTok 9:16 export (up to 35); **Panorama Reel** MP4 (H.264 1080×1920 30 fps, 5–30 s, eased pan, optional audio from the user's own files) via MediaCodec. Spike first: a 15 s reel in ≤ 60 s and ≤ 350 MB on the phone | `builder`, `harness-runner` |
+| 5 · Release | Onboarding, icon, Play listing ("100% free · offline · no account · no watermark"), release signing (key outside the repo), macOS build | `setup-runner`, `scribe`, `committer` |
+
+**Left out on purpose:** cloud sync, accounts, stock photo or music libraries (licensing, and they need
+the network), generative AI, and the 3×3 square "puzzle feed", which broke when Instagram's grid went tall.
+
+Every phase keeps the Phase 0 guarantees. The T2 seam test and the T3 parity test stay green, and new
+features get fixtures. The memory budgets hold, and nothing needs the network.
 
 Commits go through `committer` once you confirm. Pushes go to `Raihan2511/carousel_apk`. After Phase 0,
 `/port-setup` refreshes `CLAUDE.md` with the real commands.
@@ -215,7 +238,7 @@ carousel_apk/
   src/                         React: editor/, projects/, gestures/, parity-tests/
   assets/fonts/                bundled fonts (OFL), shared by text rendering
   scripts/check-private.sh     pre-commit guard
-  docs/PLAN.md  LICENSE (MIT)
+  docs/PLAN.md  docs/RESEARCH.md  LICENSE (MIT)
 ```
 
 ## 12. What happens on approval (this step only)

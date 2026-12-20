@@ -2,9 +2,11 @@
 
 An offline, seamless Instagram carousel maker. Place photos on one long canvas and export them as
 ordered slides. Android first, macOS later. Built with Rust (`carousel-core`), Tauri 2, React and Konva.
-No backend, no paid APIs, no accounts.
+100% free: no backend, no paid APIs, no accounts, no ads, no watermark.
 
-**Status:** planning. Phase 0 (feasibility) has not started.
+**Status:** Phase 0 (feasibility) passes on the emulator; the checks on a physical phone are next.
+Results: [docs/PHASE0_RESULTS.md](docs/PHASE0_RESULTS.md).
 
-- Plan and architecture: [docs/PLAN.md](docs/PLAN.md)
+- Plan, architecture and phases: [docs/PLAN.md](docs/PLAN.md)
+- Market and platform research: [docs/RESEARCH.md](docs/RESEARCH.md)
 - Licence: [MIT](LICENSE)

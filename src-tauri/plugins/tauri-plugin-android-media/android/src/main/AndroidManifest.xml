@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Package visibility (API 30+): lets shareSlides see whether Instagram
-         is installed. No storage permissions are requested: the Photo Picker,
-         MediaStore inserts (API 29+) and FileProvider need none. -->
-    <queries>
-        <package android:name="com.instagram.android" />
-    </queries>
+    <!-- No storage permissions are requested: the Photo Picker, MediaStore
+         inserts (API 29+) and FileProvider need none. Sharing goes through the
+         system share sheet, so no package-visibility <queries> are needed. -->
 </manifest>

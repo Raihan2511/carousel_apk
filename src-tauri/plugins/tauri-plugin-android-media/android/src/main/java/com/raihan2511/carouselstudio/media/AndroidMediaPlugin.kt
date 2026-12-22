@@ -2,12 +2,10 @@ package com.raihan2511.carouselstudio.media
 
 import android.app.Activity
 import android.app.ActivityManager
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -42,7 +40,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 // Same tag as the Rust side, so `adb logcat -s CarouselStudio` shows both.
 private const val TAG = "CarouselStudio"
-private const val INSTAGRAM = "com.instagram.android"
 private const val GALLERY_DIR = "Pictures/Carousel Studio"
 private const val COPY_BUFFER = 64 * 1024
 
@@ -191,17 +188,9 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
         clipData = clip
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-      if (isInstalled(INSTAGRAM)) {
-        try {
-          activity.startActivity(Intent(send).setPackage(INSTAGRAM))
-          Log.i(TAG, "shareSlides n=${uris.size} target=instagram")
-          invoke.resolve()
-          return
-        } catch (e: ActivityNotFoundException) {
-          Log.w(TAG, "shareSlides: Instagram refused ACTION_SEND_MULTIPLE, using the share sheet")
-        }
-      }
-      activity.startActivity(Intent.createChooser(send, null))
+      // Always the system share sheet: Instagram, WhatsApp, Telegram, Drive...
+      // The chooser passes the URI grant on to whichever app is picked.
+      activity.startActivity(Intent.createChooser(send, "Share slides"))
       Log.i(TAG, "shareSlides n=${uris.size} target=chooser")
       invoke.resolve()
     } catch (e: Exception) {
@@ -336,17 +325,5 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
     return saveAllOrNothing(files, mediaStore) { row, e ->
       Log.w(TAG, "saveToGallery: could not remove $row after a failed save", e)
     }.map { it.toString() }
-  }
-
-  @Suppress("DEPRECATION")
-  private fun isInstalled(pkg: String): Boolean = try {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      activity.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-    } else {
-      activity.packageManager.getPackageInfo(pkg, 0)
-    }
-    true
-  } catch (e: PackageManager.NameNotFoundException) {
-    false
   }
 }

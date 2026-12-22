@@ -4,7 +4,7 @@
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use carousel_core::cache::{AssetImages, DecodeCache};
 use carousel_core::import::Importer;
@@ -26,6 +26,9 @@ pub type Shared = Arc<AppState>;
 pub struct AppState {
     pub dirs: AppDirs,
     pub media: Arc<dyn MediaSink>,
+    /// Serialises `project_thumbnail`: one slide render at a time (plan D1),
+    /// so a screenful of cards cannot stack up full-size decodes.
+    pub thumbs: Mutex<()>,
     heif: Option<Arc<dyn HeifDecoder>>,
     importer: OnceLock<Arc<Importer>>,
     images: OnceLock<Arc<AssetImages>>,
@@ -42,6 +45,7 @@ impl AppState {
                 cache: path.app_cache_dir()?,
             },
             media: platform::media_sink(app),
+            thumbs: Mutex::new(()),
             heif: platform::heif_decoder(app),
             importer: OnceLock::new(),
             images: OnceLock::new(),

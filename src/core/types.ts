@@ -182,6 +182,12 @@ export interface ExportReport {
   files: string[];
   perSlideMs: number[];
   totalMs: number;
+  /** Pixel size of every slide. */
+  width: number;
+  height: number;
+  /** Size on disk of each file, in slide order. */
+  fileBytes: number[];
+  jpegQuality: number;
 }
 
 // ---- store.rs ---------------------------------------------------------------
@@ -194,12 +200,31 @@ export interface OpenedProject {
   recovery: Recovery | null;
 }
 
+/** Longest project name `rename_project` accepts (after trimming). */
+export const MAX_NAME_CHARS = 80;
+
+/** One card on the Projects screen, read from the project's own JSON. */
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  aspect: Aspect;
+  slideCount: number;
+  layerCount: number;
+  modifiedMs: number;
+  /** `.session` was left behind: the app was killed while it was open. */
+  uncleanShutdown: boolean;
+  /** No copy of its JSON parses (project.json, .tmp, .bak). */
+  damaged: boolean;
+}
+
 // ---- gc.rs ------------------------------------------------------------------
 
 export interface GcReport {
   assetsDeleted: number;
   proxiesDeleted: number;
   exportsDeleted: number;
+  /** Project thumbnails whose project folder is gone. */
+  thumbnailsDeleted: number;
   bytesFreed: number;
 }
 

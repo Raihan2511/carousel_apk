@@ -15,6 +15,7 @@ import type {
   OpenedProject,
   PickedFile,
   Project,
+  ProjectSummary,
 } from "./types";
 
 export const pickImages = (max: number) => invoke<PickedFile[]>("pick_images", { max });
@@ -34,6 +35,21 @@ export const openProject = (id: string) => invoke<OpenedProject>("open_project",
 export const closeProject = (id: string) => invoke<null>("close_project", { id });
 
 export const listProjects = () => invoke<string[]>("list_projects", {});
+
+/** Newest first. Never writes: a damaged project is listed with `damaged: true`. */
+export const listProjectSummaries = () => invoke<ProjectSummary[]>("list_project_summaries", {});
+
+/** `name` is trimmed; 1..=`MAX_NAME_CHARS` characters, no control characters. */
+export const renameProject = (id: string, name: string) => invoke<ProjectSummary>("rename_project", { id, name });
+
+/** A copy under a new id; the assets are shared. */
+export const duplicateProject = (id: string) => invoke<ProjectSummary>("duplicate_project", { id });
+
+/** Also removes its thumbnails. Unused assets are left to the startup gc. */
+export const deleteProject = (id: string) => invoke<null>("delete_project", { id });
+
+/** Path of a cached JPEG of slide 1 (made on first request). */
+export const projectThumbnail = (id: string) => invoke<string>("project_thumbnail", { id });
 
 export const exportProject = (project: Project) => invoke<ExportResult>("export_project", { project });
 

@@ -14,8 +14,9 @@ use carousel_core::gc::{self, GcReport};
 use carousel_core::import::ImportedAsset;
 use carousel_core::model::{Aspect, Layer, Project};
 use carousel_core::platform::{AppDirs, Clock, SystemClock};
-use carousel_core::store::{self, OpenedProject};
+use carousel_core::store::{self, OpenedProject, ProjectSummary};
 use carousel_core::text::render_text_layer;
+use carousel_core::thumbs;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -189,6 +190,106 @@ pub async fn close_project(state: State<'_, Shared>, id: String) -> CmdResult<()
 pub async fn list_projects(state: State<'_, Shared>) -> CmdResult<Vec<String>> {
     let state = state.inner().clone();
     blocking(move || guarded("list", || store::list_projects(&state.dirs))).await
+}
+
+/// Every project for the Projects screen, newest first. Read-only.
+#[tauri::command]
+pub async fn list_project_summaries(state: State<'_, Shared>) -> CmdResult<Vec<ProjectSummary>> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let started = Instant::now();
+        let summaries = guarded("list", || store::list_summaries(&state.dirs))?;
+        log::info!(
+            target: TAG,
+            "list n={} ms={}",
+            summaries.len(),
+            started.elapsed().as_millis()
+        );
+        Ok(summaries)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_project(
+    state: State<'_, Shared>,
+    id: String,
+    name: String,
+) -> CmdResult<ProjectSummary> {
+    check_id(&id)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        let started = Instant::now();
+        let summary = guarded("rename", || store::rename_project(&state.dirs, &id, &name))?;
+        log::info!(target: TAG, "rename id={id} ms={}", started.elapsed().as_millis());
+        Ok(summary)
+    })
+    .await
+}
+
+/// Saves a copy under a fresh id; both share the (content-addressed) assets.
+#[tauri::command]
+pub async fn duplicate_project(state: State<'_, Shared>, id: String) -> CmdResult<ProjectSummary> {
+    check_id(&id)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        let started = Instant::now();
+        let new_id = new_project_id();
+        let summary = guarded("duplicate", || {
+            store::duplicate_project(&state.dirs, &id, &new_id)
+        })?;
+        log::info!(
+            target: TAG,
+            "duplicate id={id} new={new_id} ms={}",
+            started.elapsed().as_millis()
+        );
+        Ok(summary)
+    })
+    .await
+}
+
+/// Removes the project and its thumbnails. Its assets stay until the next
+/// startup `gc_sweep` (plan D1: gc is startup-only).
+#[tauri::command]
+pub async fn delete_project(state: State<'_, Shared>, id: String) -> CmdResult<()> {
+    check_id(&id)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        let started = Instant::now();
+        guarded("delete", || store::delete_project(&state.dirs, &id))?;
+        // The project is already gone; a leftover thumbnail is an orphan the
+        // next gc removes, so it does not fail the delete.
+        if let Err(e) = guarded("delete thumbnails", || {
+            thumbs::remove_project_thumbnails(&state.dirs, &id)
+        }) {
+            log::warn!(target: TAG, "delete id={id}: thumbnails kept: {e}");
+        }
+        log::info!(target: TAG, "delete id={id} ms={}", started.elapsed().as_millis());
+        Ok(())
+    })
+    .await
+}
+
+/// Path of a JPEG of slide 0, `PROJECT_THUMB_WIDTH` wide, cached under
+/// `<cache>/project-thumbs/`. Renders one at a time.
+#[tauri::command]
+pub async fn project_thumbnail(state: State<'_, Shared>, id: String) -> CmdResult<String> {
+    check_id(&id)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        // The mutex guards no data, only the order of renders, so a poisoned
+        // lock is as good as a clean one.
+        let _one_at_a_time = state.thumbs.lock().unwrap_or_else(|e| e.into_inner());
+        let started = Instant::now();
+        let images = state.images()?;
+        let fonts = state.fonts()?;
+        let path = guarded("thumbnail", || {
+            thumbs::project_thumbnail(&state.dirs, &id, images.as_ref(), &fonts)
+        })?;
+        log::info!(target: TAG, "thumb id={id} ms={}", started.elapsed().as_millis());
+        Ok(path_string(&path))
+    })
+    .await
 }
 
 /// Writes `<cache>/exports/<projectId>_<ms>/carousel_<ms>_01.jpg …`.

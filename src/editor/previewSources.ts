@@ -9,7 +9,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 
 import { errorMessage, renderTextPreview } from "../core/ipc";
-import type { AssetId, ImportedAsset, Layer } from "../core/types";
+import type { AssetId, ImageKind, ImportedAsset, Layer } from "../core/types";
 import { ByteLru, PREVIEW_BUDGET_BYTES, rgbaBytes } from "./byteLru";
 import type { Bitmap, DrawSources, TextBitmap } from "./draw";
 
@@ -63,6 +63,13 @@ async function decodeBitmap(url: string, longEdge: number): Promise<ImageBitmap>
 
 const nextPow2 = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
 
+/** Decode bucket (long edge, px) for drawing `layer` at `pxPerWorld`. */
+function bucketFor(layer: Layer, kind: ImageKind, pxPerWorld: number): number {
+  const t = layer.transform;
+  const wantLong = Math.max(t.width / kind.crop.w, t.height / kind.crop.h) * pxPerWorld;
+  return Math.max(MIN_BUCKET, nextPow2(wantLong));
+}
+
 type Cached = (Bitmap & { bucket: number }) | (TextBitmap & { key: string });
 
 export class PreviewSources implements DrawSources {
@@ -79,6 +86,7 @@ export class PreviewSources implements DrawSources {
   private inFlight = new Set<string>();
   private failed = new Set<string>();
   private textSeq = 0;
+  private loadListeners = new Set<() => void>();
 
   get usedBytes() {
     return this.lru.usedBytes;
@@ -106,13 +114,37 @@ export class PreviewSources implements DrawSources {
     const kind = layer.kind;
     if (kind.type !== "image") return null;
     const key = `img:${kind.asset}`;
-    const t = layer.transform;
-    const wantLong = Math.max(t.width / kind.crop.w, t.height / kind.crop.h) * this.pxPerWorld;
-    const bucket = Math.max(MIN_BUCKET, nextPow2(wantLong));
+    const bucket = bucketFor(layer, kind, this.pxPerWorld);
     const hit = this.lru.get(key) as (Bitmap & { bucket: number }) | undefined;
     // A smaller bitmap stays on screen while a sharper one decodes.
     if (!hit || hit.bucket < bucket) this.loadProxy(key, kind.asset, bucket);
     return hit ?? null;
+  }
+
+  /**
+   * Sources for a small view at `pxPerWorld` (the overview strip). They draw
+   * whatever bitmap is cached at any size, load an image only when there is
+   * none yet, and never ask the core for a text render.
+   */
+  forScale(pxPerWorld: number): DrawSources {
+    return {
+      image: (layer) => {
+        const kind = layer.kind;
+        if (kind.type !== "image") return null;
+        const key = `img:${kind.asset}`;
+        const hit = this.lru.get(key) as Bitmap | undefined;
+        if (!hit) this.loadProxy(key, kind.asset, bucketFor(layer, kind, pxPerWorld));
+        return hit ?? null;
+      },
+      text: (layer) =>
+        layer.kind.type === "text" ? ((this.lru.get(`txt:${layer.id}`) as TextBitmap | undefined) ?? null) : null,
+    };
+  }
+
+  /** Also call `fn` whenever a bitmap finishes loading; returns the unsubscribe. */
+  addLoadListener(fn: () => void): () => void {
+    this.loadListeners.add(fn);
+    return () => this.loadListeners.delete(fn);
   }
 
   text(layer: Layer): TextBitmap | null {
@@ -129,6 +161,11 @@ export class PreviewSources implements DrawSources {
     return hit ?? null;
   }
 
+  private loaded() {
+    this.onLoad();
+    for (const fn of this.loadListeners) fn();
+  }
+
   private loadProxy(key: string, asset: AssetId, bucket: number) {
     const rec = this.registry[asset];
     if (!rec || this.inFlight.has(key) || this.failed.has(key)) return;
@@ -143,7 +180,7 @@ export class PreviewSources implements DrawSources {
           return;
         }
         this.lru.set(key, { source: bmp, width: bmp.width, height: bmp.height, bucket: got }, rgbaBytes(bmp.width, bmp.height));
-        this.onLoad();
+        this.loaded();
       })
       .catch((e) => {
         this.failed.add(key);
@@ -167,7 +204,7 @@ export class PreviewSources implements DrawSources {
           { source: bmp, width: bmp.width, height: bmp.height, scale, boxWidth: t.width, boxHeight: t.height, key: want },
           rgbaBytes(bmp.width, bmp.height),
         );
-        this.onLoad();
+        this.loaded();
       })
       .catch((e) => {
         this.failed.add(want);

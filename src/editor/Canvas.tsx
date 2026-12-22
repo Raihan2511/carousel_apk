@@ -1,175 +1,528 @@
-// The spike's drag-and-pinch test screen (P0-7): the whole world scaled to the
-// screen, dashed seams, every layer drawn through draw.ts.
-// Gestures: tap/press selects the top layer under the finger, one finger moves
-// it, two fingers scale it about its centre and twist rotates it.
+// The editor canvas (plan D4): one slide at a time with both neighbours
+// peeking in, the whole panorama reachable by panning, every layer drawn
+// through the unchanged draw.ts.
+//
+// The view (`./view`) is screen-only state. Shapes read it from
+// `useView.getState()` when Konva draws them, so a pan or zoom is one
+// `batchDraw` and no React render; only an edited layer re-renders. Layers
+// whose world bounds are off screen are skipped (and so never load a bitmap).
+//
+// Touch routing lives in `./gestures` (tap selects, drag on the selected layer
+// moves it, any other drag pans and settles on a slide, pinch scales/twists a
+// layer or zooms the view). A layer gesture is one undo step:
+// beginGesture → scheduleTransform per frame → endGesture(label), or
+// cancelGesture if the system takes the touch away or the canvas unmounts.
 
 import { useGesture } from "@use-gesture/react";
 import type Konva from "konva";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Layer as KLayer, Line, Shape, Stage } from "react-konva";
+import { memo, useEffect, useRef, useState } from "react";
+import { Layer as KLayer, Shape, Stage } from "react-konva";
 
-import { layerLocalToWorld, maskPath, worldSize, worldToLocal } from "../core/geometry";
-import type { Matrix, Project, Transform } from "../core/types";
-import { BackgroundShape, LayerShape } from "./LayerShape";
+import { layerWorldBounds } from "../core/geometry";
+import type { Layer, Project, Rect, SnapGuide, Transform } from "../core/types";
+import { drawBackground, drawLayer, type DrawSources } from "./draw";
+import {
+  containsPoint,
+  GESTURE_LABEL,
+  hitHandle,
+  hitLayer,
+  moveLayer,
+  pinchLayer,
+  type Point,
+  rotateLayer,
+  routeDrag,
+  routePinch,
+  routeTap,
+  scaleLayer,
+  selectionHandles,
+} from "./gestures";
 import type { PreviewSources } from "./previewSources";
 import { scheduleTransform, useEditor } from "./store";
+import {
+  type Box,
+  clampView,
+  fitSlide,
+  flickOf,
+  MAX_ZOOM,
+  PAN_SLACK_PX,
+  rectsOverlap,
+  screenToWorld,
+  slideSize,
+  useView,
+  type View,
+  viewMatrix,
+  visibleWorld,
+  worldToScreen,
+} from "./view";
+import "./canvas.css";
 
-/** Top-most layer whose local box contains the world point, or null. */
-function hitTest(project: Project, wx: number, wy: number): string | null {
-  for (let i = project.layers.length - 1; i >= 0; i--) {
-    const { id, transform: t } = project.layers[i];
-    const p = worldToLocal(t, wx, wy);
-    if (p && p[0] >= 0 && p[0] <= t.width && p[1] >= 0 && p[1] <= t.height) return id;
-  }
-  return null;
-}
+/** Layer content outside the canvas is not exported: dim it. */
+const OUTSIDE_SCRIM = "rgba(14, 15, 17, 0.72)";
+/** Seams: alternating dark/light dashes, visible on any photo but quiet. */
+const SEAM_DARK = "rgba(0, 0, 0, 0.35)";
+const SEAM_LIGHT = "rgba(255, 255, 255, 0.55)";
+const SEAM_DASH = 6;
+const HANDLE_R = 7;
+const KNOB_R = 9;
+/** A wheel pan this far (CSS px) moves on one slide when it settles. */
+const WHEEL_STEP_PX = 40;
 
-function useElementSize(ref: React.RefObject<HTMLElement | null>) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
+export function useElementSize(ref: React.RefObject<HTMLElement | null>): Box {
+  const [size, setSize] = useState<Box>({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) =>
-      setSize({ width: e.contentRect.width, height: e.contentRect.height }),
-    );
+    const ro = new ResizeObserver(([e]) => setSize({ width: e.contentRect.width, height: e.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref]);
   return size;
 }
 
-type DragMemo = { id: string; t0: Transform } | null;
+// Transforms are replaced, never mutated, so bounds can be cached per object.
+const boundsCache = new WeakMap<Transform, Rect>();
+function boundsOf(t: Transform): Rect {
+  let b = boundsCache.get(t);
+  if (!b) {
+    b = layerWorldBounds(t);
+    boundsCache.set(t, b);
+  }
+  return b;
+}
 
-export function Canvas({ sources }: { sources: PreviewSources }) {
+/** `drawLayer` with the current view, or nothing when the layer is off screen. */
+const ViewLayerShape = memo(function ViewLayerShape(props: { layer: Layer; sources: DrawSources }) {
+  const { layer, sources } = props;
+  return (
+    <Shape
+      listening={false}
+      perfectDrawEnabled={false}
+      sceneFunc={(ctx) => {
+        const { view, box } = useView.getState();
+        if (!view || !box || !rectsOverlap(boundsOf(layer.transform), visibleWorld(view, box))) return;
+        drawLayer(ctx._context, layer, sources, viewMatrix(view));
+      }}
+    />
+  );
+});
+
+interface Overlay {
+  slideW: number;
+  slideH: number;
+  slideCount: number;
+  selected: Transform | null;
+  guides: SnapGuide[];
+  accent: string;
+}
+
+/** Scrim outside the canvas, seams, snap guides and the selection, all in screen px. */
+function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overlay) {
+  const [x0, y0] = worldToScreen(v, 0, 0);
+  const [x1, y1] = worldToScreen(v, o.slideW * o.slideCount, o.slideH);
+  ctx.save();
+
+  ctx.beginPath();
+  ctx.rect(0, 0, box.width, box.height);
+  ctx.rect(x0, y0, x1 - x0, y1 - y0);
+  ctx.fillStyle = OUTSIDE_SCRIM;
+  ctx.fill("evenodd");
+
+  ctx.beginPath();
+  for (let i = 1; i < o.slideCount; i++) {
+    const x = x0 + i * o.slideW * v.scale;
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x, y1);
+  }
+  ctx.lineWidth = 1;
+  ctx.setLineDash([SEAM_DASH, SEAM_DASH]);
+  ctx.strokeStyle = SEAM_DARK;
+  ctx.stroke();
+  ctx.lineDashOffset = SEAM_DASH;
+  ctx.strokeStyle = SEAM_LIGHT;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (o.guides.length > 0) {
+    ctx.beginPath();
+    for (const g of o.guides) {
+      if (g.axis === "x") {
+        const [x] = worldToScreen(v, g.pos, 0);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, box.height);
+      } else {
+        const [, y] = worldToScreen(v, 0, g.pos);
+        ctx.moveTo(0, y);
+        ctx.lineTo(box.width, y);
+      }
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = o.accent;
+    ctx.stroke();
+  }
+
+  if (o.selected) {
+    const h = selectionHandles(o.selected, v);
+    ctx.beginPath();
+    h.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.moveTo(...h.top);
+    ctx.lineTo(...h.rotate);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = o.accent;
+    ctx.stroke();
+
+    ctx.lineWidth = 2;
+    for (const [x, y] of h.corners) {
+      ctx.beginPath();
+      ctx.arc(x, y, HANDLE_R, 0, 2 * Math.PI);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = o.accent;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(...h.rotate, KNOB_R, 0, 2 * Math.PI);
+    ctx.fillStyle = o.accent;
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+type LayerDrag = "moveLayer" | "scaleLayer" | "rotateLayer";
+
+/** The touch currently driving the canvas. */
+type Interaction =
+  | { kind: "panView"; view0: View; startSlide: number }
+  | { kind: LayerDrag; id: string; t0: Transform; view0: View; start: Point; centre: Point }
+  | { kind: "pinchLayer"; id: string; t0: Transform; view0: View; o0: Point }
+  | { kind: "zoomView"; view0: View; o0: Point }
+  | { kind: "wheel"; startSlide: number; travel: number };
+
+const LABEL: Record<LayerDrag | "pinchLayer", string> = {
+  moveLayer: GESTURE_LABEL.moveLayer,
+  scaleLayer: GESTURE_LABEL.scaleLayer,
+  rotateLayer: GESTURE_LABEL.rotateLayer,
+  pinchLayer: GESTURE_LABEL.transformLayer,
+};
+
+/** The system took the touch away (e.g. a navigation gesture): not a release. */
+const isCancelEvent = (e: Event | undefined) => e?.type === "pointercancel" || e?.type === "touchcancel";
+
+function transformOf(project: Project, id: string | null): Transform | null {
+  return (id && project.layers.find((l) => l.id === id)?.transform) || null;
+}
+
+export function SlideCanvas({ sources }: { sources: PreviewSources }) {
   const project = useEditor((s) => s.project);
   const selectedId = useEditor((s) => s.selectedId);
-  const select = useEditor((s) => s.select);
 
   const boxRef = useRef<HTMLDivElement>(null);
-  const stageBoxRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<Konva.Layer>(null);
+  const active = useRef<Interaction | null>(null);
+  const guides = useRef<SnapGuide[]>([]);
+  /** Event time the last pinch began: a finger left over from it is not a tap. */
+  const pinchStamp = useRef(-Infinity);
   const box = useElementSize(boxRef);
-
-  const aspect = project?.aspect;
-  const slideCount = project?.slideCount ?? 0;
-  // Only the aspect and slide count change the world size; skip serialising
-  // every layer on each frame of a drag.
-  const [worldW, worldH] = useMemo(
-    () => (project ? worldSize({ ...project, layers: [] }) : [0, 0]),
-    [aspect, slideCount],
+  const [accent] = useState(
+    () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#4c8dff",
   );
 
-  // The whole world fits: width-limited on phones, height-limited if the
-  // panorama is short.
-  const scale = worldW && box.width ? Math.min(box.width / worldW, box.height / worldH) : 0;
-  const view = useMemo<Matrix>(() => [scale, 0, 0, scale, 0, 0], [scale]);
+  const projectId = project?.id;
+  const aspect = project?.aspect;
+  const slideCount = project?.slideCount ?? 0;
 
-  sources.pxPerWorld = scale * window.devicePixelRatio;
   useEffect(() => {
-    sources.onLoad = () => layerRef.current?.batchDraw();
+    if (projectId && aspect && slideCount > 0 && box.width > 0 && box.height > 0) {
+      useView.getState().setFrame(box, aspect, slideCount, projectId);
+    }
+  }, [box, aspect, slideCount, projectId]);
+
+  // A view change is a redraw, not a render.
+  useEffect(() => {
+    const apply = (v: View | null) => {
+      if (v) sources.pxPerWorld = v.scale * window.devicePixelRatio;
+      layerRef.current?.batchDraw();
+    };
+    apply(useView.getState().view);
+    return useView.subscribe((s, prev) => {
+      if (s.view !== prev.view || s.box !== prev.box) apply(s.view);
+    });
   }, [sources]);
 
-  // Relative to the stage itself: it is centred inside the (larger) gesture box.
-  const toWorld = (clientX: number, clientY: number): [number, number] => {
-    const r = stageBoxRef.current!.getBoundingClientRect();
-    return [(clientX - r.left) / scale, (clientY - r.top) / scale];
+  useEffect(() => {
+    sources.onLoad = () => layerRef.current?.batchDraw();
+    return () => {
+      sources.onLoad = () => {};
+    };
+  }, [sources]);
+
+  // ---- gestures -------------------------------------------------------------
+  // Everything below reads the stores with getState(): the handlers outlive renders.
+
+  const local = (clientX: number, clientY: number): Point => {
+    const r = boxRef.current!.getBoundingClientRect();
+    return [clientX - r.left, clientY - r.top];
   };
-  const transformOf = (id: string) => useEditor.getState().project?.layers.find((l) => l.id === id)?.transform;
+
+  const redraw = () => layerRef.current?.batchDraw();
+
+  /** End the interaction: "end" commits, "cancel" reverts, "interrupt" hands over to a pinch. */
+  const finish = (it: Interaction, how: "end" | "cancel" | "interrupt", flick: -1 | 0 | 1 = 0) => {
+    active.current = null;
+    const ed = useEditor.getState();
+    const vs = useView.getState();
+    switch (it.kind) {
+      case "moveLayer":
+      case "scaleLayer":
+      case "rotateLayer":
+      case "pinchLayer":
+        guides.current = [];
+        if (how === "cancel") ed.cancelGesture();
+        else ed.endGesture(LABEL[it.kind]);
+        redraw();
+        break;
+      case "panView":
+        if (how !== "interrupt") vs.settle(how === "end" ? flick : 0, it.startSlide);
+        break;
+      case "zoomView":
+        if (how !== "interrupt") vs.settle();
+        break;
+      case "wheel":
+        if (how !== "interrupt") {
+          const step = Math.abs(it.travel) >= WHEEL_STEP_PX ? (it.travel > 0 ? 1 : -1) : 0;
+          vs.settle(step, it.startSlide);
+        }
+        break;
+    }
+  };
+
+  const tap = (p: Point) => {
+    const { project: pr, selectedId: sel, select } = useEditor.getState();
+    const v = useView.getState().view;
+    if (!pr || !v) return;
+    const t = transformOf(pr, sel);
+    const handle = t ? hitHandle(selectionHandles(t, v), ...p) : null;
+    const next = routeTap({ handle, topHit: hitLayer(pr.layers, ...screenToWorld(v, ...p)), selectedId: sel });
+    if (next !== sel) select(next);
+  };
+
+  const startDrag = (start: Point): Interaction | null => {
+    const ed = useEditor.getState();
+    const vs = useView.getState();
+    const v = vs.view;
+    if (!ed.project || !v) return null;
+    vs.stop();
+    const t0 = transformOf(ed.project, ed.selectedId);
+    const route = routeDrag({
+      handle: t0 ? hitHandle(selectionHandles(t0, v), ...start) : null,
+      onSelected: !!t0 && containsPoint(t0, ...screenToWorld(v, ...start)),
+    });
+    if (route === "panView" || !t0 || !ed.selectedId) return { kind: "panView", view0: v, startSlide: vs.currentSlide };
+    ed.beginGesture();
+    return { kind: route, id: ed.selectedId, t0, view0: v, start, centre: worldToScreen(v, t0.cx, t0.cy) };
+  };
+
+  const updateDrag = (it: Interaction, start: Point, now: Point) => {
+    const { box: b, aspect: a, slideCount: n } = useView.getState();
+    switch (it.kind) {
+      case "panView": {
+        if (!b || !a) return;
+        const v = { ...it.view0, tx: it.view0.tx + now[0] - start[0], ty: it.view0.ty + now[1] - start[1] };
+        useView.getState().setView(clampView(v, b, a, n, PAN_SLACK_PX));
+        return;
+      }
+      case "moveLayer": {
+        const pr = useEditor.getState().project;
+        if (!pr) return;
+        const s = it.view0.scale;
+        const r = moveLayer(it.t0, (now[0] - start[0]) / s, (now[1] - start[1]) / s, pr.aspect, pr.slideCount, s);
+        guides.current = r.guides;
+        scheduleTransform(it.id, r.transform);
+        return;
+      }
+      case "scaleLayer":
+        scheduleTransform(it.id, scaleLayer(it.t0, it.centre, it.start, now, it.view0.scale));
+        return;
+      case "rotateLayer":
+        scheduleTransform(it.id, rotateLayer(it.t0, it.centre, it.start, now));
+        return;
+    }
+  };
+
+  const startPinch = (o: Point): Interaction | null => {
+    const ed = useEditor.getState();
+    const vs = useView.getState();
+    const v = vs.view;
+    if (!ed.project || !v) return null;
+    vs.stop();
+    const w = screenToWorld(v, ...o);
+    const sel = transformOf(ed.project, ed.selectedId);
+    const route = routePinch({
+      selectedId: ed.selectedId,
+      selectedHit: !!sel && containsPoint(sel, ...w),
+      topHit: hitLayer(ed.project.layers, ...w),
+    });
+    const t0 = route.kind === "transformLayer" ? transformOf(ed.project, route.id) : null;
+    if (route.kind === "zoomView" || !t0) return { kind: "zoomView", view0: v, o0: o };
+    if (route.id !== ed.selectedId) ed.select(route.id);
+    ed.beginGesture();
+    return { kind: "pinchLayer", id: route.id, t0, view0: v, o0: w };
+  };
+
+  const updatePinch = (it: Interaction, o: Point, k: number, da: number) => {
+    if (it.kind === "pinchLayer") {
+      const w = screenToWorld(it.view0, ...o);
+      scheduleTransform(it.id, pinchLayer(it.t0, it.o0, w, k, da, it.view0.scale));
+    } else if (it.kind === "zoomView") {
+      const { box: b, aspect: a, slideCount: n } = useView.getState();
+      if (!b || !a || !(k > 0)) return;
+      const fit = fitSlide(b, a, 0).scale;
+      const scale = Math.min(fit * MAX_ZOOM, Math.max(fit, it.view0.scale * k));
+      const r = scale / it.view0.scale;
+      // Zoom about where the pinch started, then follow its centre.
+      const v = {
+        scale,
+        tx: o[0] - (it.o0[0] - it.view0.tx) * r,
+        ty: o[1] - (it.o0[1] - it.view0.ty) * r,
+      };
+      useView.getState().setView(clampView(v, b, a, n, PAN_SLACK_PX));
+    }
+  };
 
   useGesture(
     {
-      onDrag: ({ first, xy: [x, y], movement: [mx, my], pinching, cancel, memo }) => {
-        if (pinching) {
-          cancel();
-          return memo;
+      onDrag: (st) => {
+        const { first, last, tap: isTap, initial, xy, event, memo, cancel, canceled, velocity, direction } = st;
+        if (isTap) {
+          if (!active.current && pinchStamp.current < st.startTime) tap(local(...xy));
+          return;
         }
+        let it = memo as Interaction | null | undefined;
+        const start = local(...initial);
         if (first) {
-          const p = useEditor.getState().project;
-          const id = p ? hitTest(p, ...toWorld(x, y)) : null;
-          select(id);
-          const t0 = id ? transformOf(id) : undefined;
-          return id && t0 ? { id, t0 } : null;
+          // A pinch owns the canvas until every finger is up.
+          if (active.current) {
+            cancel();
+            return null;
+          }
+          it = startDrag(start);
+          active.current = it;
         }
-        const m = memo as DragMemo;
-        if (m) scheduleTransform(m.id, { ...m.t0, cx: m.t0.cx + mx / scale, cy: m.t0.cy + my / scale });
-        return m;
+        if (!it || it !== active.current) return it;
+        if (last) {
+          finish(it, canceled || isCancelEvent(event) ? "cancel" : "end", flickOf(velocity[0] * direction[0]));
+          return it;
+        }
+        updateDrag(it, start, local(...xy));
+        redraw();
+        return it;
       },
-      onPinch: ({ first, origin: [ox, oy], movement: [k, da], memo }) => {
+      onPinch: ({ first, last, origin, movement: [k, da], event, memo, canceled, timeStamp }) => {
+        let it = memo as Interaction | null | undefined;
         if (first) {
-          const s = useEditor.getState();
-          const id = s.selectedId ?? (s.project ? hitTest(s.project, ...toWorld(ox, oy)) : null);
-          if (id) select(id);
-          const t0 = id ? transformOf(id) : undefined;
-          return id && t0 ? { id, t0 } : null;
+          pinchStamp.current = timeStamp;
+          // The second finger landed during a drag: keep what it did, then pinch.
+          if (active.current) finish(active.current, "interrupt");
+          it = startPinch(local(...origin));
+          active.current = it;
         }
-        const m = memo as DragMemo;
-        if (m && k > 0) {
-          scheduleTransform(m.id, {
-            ...m.t0,
-            width: m.t0.width * k,
-            height: m.t0.height * k,
-            rotationDeg: m.t0.rotationDeg + da,
-          });
+        if (!it || it !== active.current) return it;
+        if (last) {
+          finish(it, canceled || isCancelEvent(event) ? "cancel" : "end");
+          return it;
         }
-        return m;
+        updatePinch(it, local(...origin), k, da);
+        return it;
+      },
+      // Desktop: the wheel pans (ctrl+wheel is a trackpad pinch: onPinch).
+      onWheel: ({ first, last, delta: [dx, dy], event }) => {
+        if (event.ctrlKey) return;
+        const vs = useView.getState();
+        if (first && !active.current) {
+          vs.stop();
+          active.current = { kind: "wheel", startSlide: vs.currentSlide, travel: 0 };
+        }
+        const it = active.current;
+        if (it?.kind !== "wheel") return;
+        if (last) {
+          finish(it, "end");
+          return;
+        }
+        const { view: v, box: b, aspect: a, slideCount: n } = vs;
+        if (!v || !b || !a) return;
+        // While the panorama fits vertically, a plain mouse wheel scrolls along it.
+        const fitsVertically = slideSize(a)[1] * v.scale <= b.height;
+        const along = fitsVertically ? dx + dy : dx;
+        it.travel += along;
+        const next = { ...v, tx: v.tx - along, ty: fitsVertically ? v.ty : v.ty - dy };
+        vs.setView(clampView(next, b, a, n, PAN_SLACK_PX));
       },
     },
     {
       target: boxRef,
-      enabled: scale > 0,
+      enabled: !!project,
       eventOptions: { passive: false },
       drag: { filterTaps: true },
-      pinch: { scaleBounds: { min: 0.05, max: 50 } },
     },
   );
 
-  const selected = project?.layers.find((l) => l.id === selectedId);
+  // The app going to the background mid-gesture, or the editor closing, must
+  // not leave a half-made undo step behind.
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.hidden && active.current) finish(active.current, "cancel");
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      if (active.current) finish(active.current, "cancel");
+    };
+    // Once per mount: `finish` only touches refs and stores.
+  }, []);
+
+  const [slideW, slideH] = aspect ? slideSize(aspect) : [0, 0];
+  const selected = project ? transformOf(project, selectedId) : null;
 
   return (
-    <div className="canvas-box" ref={boxRef}>
-      {project && scale > 0 && (
-        <div ref={stageBoxRef}>
-          <Stage width={worldW * scale} height={worldH * scale} listening={false}>
-            <KLayer ref={layerRef} listening={false}>
-              <BackgroundShape background={project.background} worldW={worldW} worldH={worldH} view={view} />
-              {project.layers.map((l) => (
-                <LayerShape key={l.id} layer={l} sources={sources} view={view} />
-              ))}
-            </KLayer>
-            <KLayer listening={false}>
-              {Array.from({ length: slideCount - 1 }, (_, i) => {
-                const x = ((i + 1) * worldW * scale) / slideCount;
-                return (
-                  <Line key={i} points={[x, 0, x, worldH * scale]} stroke="#ff2d7a" strokeWidth={1} dash={[6, 4]} />
-                );
-              })}
-              {selected && (
-                <Shape
-                  listening={false}
-                  sceneFunc={(kctx) => {
-                    const ctx = kctx._context;
-                    const t = selected.transform;
-                    ctx.save();
-                    ctx.transform(...view);
-                    ctx.transform(...layerLocalToWorld(t));
-                    ctx.beginPath();
-                    for (const c of maskPath({ type: "rect" }, t.width, t.height)) {
-                      if (c.op === "moveTo") ctx.moveTo(c.x, c.y);
-                      else if (c.op === "lineTo") ctx.lineTo(c.x, c.y);
-                      else if (c.op === "close") ctx.closePath();
-                    }
-                    ctx.restore();
-                    // Stroke after restore so the line width is in screen pixels.
-                    ctx.lineWidth = 2;
-                    ctx.strokeStyle = "#2d8cff";
-                    ctx.stroke();
-                  }}
-                />
-              )}
-            </KLayer>
-          </Stage>
-        </div>
+    <div className="slide-canvas" ref={boxRef}>
+      {project && box.width > 0 && box.height > 0 && (
+        <Stage className="slide-canvas-stage" width={box.width} height={box.height} listening={false}>
+          <KLayer ref={layerRef} listening={false}>
+            <Shape
+              listening={false}
+              perfectDrawEnabled={false}
+              sceneFunc={(ctx) => {
+                const v = useView.getState().view;
+                if (v) drawBackground(ctx._context, project.background, slideW * slideCount, slideH, viewMatrix(v));
+              }}
+            />
+            {project.layers.map((l) => (
+              <ViewLayerShape key={l.id} layer={l} sources={sources} />
+            ))}
+            <Shape
+              listening={false}
+              perfectDrawEnabled={false}
+              sceneFunc={(ctx) => {
+                const { view: v, box: b } = useView.getState();
+                if (!v || !b) return;
+                drawOverlay(ctx._context, v, b, {
+                  slideW,
+                  slideH,
+                  slideCount,
+                  selected,
+                  guides: guides.current,
+                  accent,
+                });
+              }}
+            />
+          </KLayer>
+        </Stage>
       )}
     </div>
   );
 }
+
+/** Phase 0 name, kept while other screens still import it. */
+export const Canvas = SlideCanvas;

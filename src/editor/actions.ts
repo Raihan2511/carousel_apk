@@ -1,10 +1,21 @@
-// What the top-bar buttons do. Each runs one IPC flow from docs/IPC.md and
-// reports progress and errors through the store.
+// What the editor's buttons do: add photos, the stress test and text, and the
+// selection bar's delete, duplicate and restack. Each is one undoable step.
+// Project-level flows live in src/app/session.ts, export, save and share in
+// src/export/actions.ts.
 
+import { run } from "../app/run";
 import { worldSize } from "../core/geometry";
 import * as ipc from "../core/ipc";
-import { type Aspect, CROP_FULL, type ImportedAsset, type Layer, type Project } from "../core/types";
-import { closeSession, flushAutosave, markSaved, openSession } from "./autosave";
+import type { ImportFailure, Layer } from "../core/types";
+import {
+  duplicateLayer,
+  imageLayer,
+  placePhotos,
+  removeLayer,
+  restackLayer,
+  type RestackDirection,
+  slideSize,
+} from "./layerOps";
 import type { PreviewSources } from "./previewSources";
 import { newLayerId, useEditor } from "./store";
 
@@ -13,93 +24,27 @@ const STRESS_LAYERS = 15;
 
 const state = () => useEditor.getState();
 
-async function run(busy: string, job: () => Promise<void>) {
-  state().patch({ busy, error: null });
-  try {
-    await job();
-  } catch (e) {
-    state().patch({ error: ipc.errorMessage(e) });
-  } finally {
-    state().patch({ busy: null });
-  }
+/**
+ * What the user reads when some photos of a pick fail: how many, in plain
+ * words. The picker's copy names and the core's error text mean nothing to
+ * them; those go to the log.
+ */
+export function importFailureMessage(failed: number, picked: number): string {
+  return picked === 1 ? "The photo couldn't be added." : `${failed} of ${picked} photos couldn't be added.`;
 }
 
-function slideSize(project: Project): [number, number] {
-  const [w, h] = worldSize({ ...project, layers: [] });
-  return [w / project.slideCount, h];
+function logImportFailures(failed: ImportFailure[]) {
+  console.error("CarouselStudio import failed", failed);
 }
-
-function imageLayer(asset: string, srcW: number, srcH: number, cx: number, cy: number, maxW: number, maxH: number, rot = 0): Layer {
-  const fit = Math.min(maxW / srcW, maxH / srcH);
-  return {
-    id: newLayerId(),
-    kind: { type: "image", asset, srcWidth: srcW, srcHeight: srcH, crop: { ...CROP_FULL } },
-    transform: { cx, cy, width: srcW * fit, height: srcH * fit, rotationDeg: rot, flipX: false, flipY: false },
-    opacity: 1,
-    blend: "normal",
-    mask: null,
-  };
-}
-
-let started = false;
 
 /**
- * Open the newest project (or make one). Runs once per page load, even though
- * React StrictMode mounts effects twice in development.
+ * Pick photos and add one layer per photo, filling slides left to right from
+ * `startSlide` (the editor passes the slide on screen; default: the slide
+ * after the last layer's, as in Phase 0). The whole pick is one undo step.
  */
-export function startup(sources: PreviewSources) {
-  if (started) return Promise.resolve();
-  started = true;
-  return run("Starting…", async () => {
-    const [gc, device] = await Promise.all([
-      ipc.gcSweep(),
-      ipc.deviceInfo().catch(() => null),
-    ]);
-    console.info("CarouselStudio gc", gc);
-    state().patch({ device });
-    const ids = await ipc.listProjects();
-    if (ids.length > 0) {
-      const opened = await ipc.openProject(ids[0]);
-      // Resolve proxies from the core, not from what this WebView remembers.
-      const assetIds = [
-        ...new Set(opened.project.layers.flatMap((l) => (l.kind.type === "image" ? [l.kind.asset] : []))),
-      ];
-      if (assetIds.length > 0) sources.registerAssets(await ipc.proxyInfo(assetIds));
-      state().loadProject(opened.project);
-      if (opened.recovery) {
-        state().patch({
-          banner:
-            opened.recovery.kind === "fromBackup"
-              ? `Restored your last edit from the backup (damaged file kept as ${opened.recovery.keptAs})`
-              : "Restored your last edit",
-        });
-      }
-    } else {
-      const p = await ipc.newProject("portrait4x5", 3);
-      await ipc.openProject(p.id);
-      state().loadProject(p);
-    }
-    markSaved();
-  });
-}
-
-export function newProject(slideCount = 3, aspect: Aspect = "portrait4x5") {
-  return run("Creating…", async () => {
-    const old = state().project?.id;
-    // Rejects if the current edits cannot be saved: then the current project
-    // stays open and nothing is replaced (review finding #1).
-    await flushAutosave();
-    if (old) await closeSession(old);
-    const p = await ipc.newProject(aspect, slideCount);
-    await openSession(p.id);
-    state().loadProject(p);
-    state().patch({ banner: null, importLog: [], importBatchMs: null });
-    markSaved();
-  });
-}
-
-export function importPhotos(sources: PreviewSources) {
+export function importPhotos(sources: PreviewSources, startSlide?: number) {
   return run("Picking…", async () => {
+    const projectId = state().project?.id;
     const picked = await ipc.pickImages(PICK_MAX);
     if (picked.length === 0) return;
     state().patch({ busy: `Importing ${picked.length}…` });
@@ -108,25 +53,53 @@ export function importPhotos(sources: PreviewSources) {
     const batchMs = Math.round(performance.now() - t0);
     // Good photos are added even when others in the same pick fail.
     if (failed.length > 0) {
-      const names = failed.map((f) => f.name || `photo ${f.index + 1}`).join(", ");
-      state().patch({
-        error: `${failed.length} of ${picked.length} photos could not be imported (${names}): ${failed[0].error}`,
-      });
+      logImportFailures(failed);
+      state().patch({ error: importFailureMessage(failed.length, picked.length) });
     }
     sources.registerAssets(assets);
     state().patch({ importLog: [...state().importLog, ...assets], importBatchMs: batchMs });
-    const project = state().project;
-    if (!project) return;
-    // One layer per photo, filling slides left to right.
-    const [sw, sh] = slideSize(project);
-    const first = project.layers.length;
-    state().addLayers(
-      assets.map((a: ImportedAsset, i) => {
-        const slide = (first + i) % project.slideCount;
-        return imageLayer(a.asset, a.width, a.height, (slide + 0.5) * sw, sh / 2, sw * 0.8, sh * 0.8);
-      }),
+    // Another project opened while the picker was up: these photos were not for it.
+    if (!projectId || state().project?.id !== projectId) return;
+    state().applyEdit(assets.length === 1 ? "Add photo" : `Add ${assets.length} photos`, (p) =>
+      placePhotos(p, assets, startSlide ?? p.layers.length),
     );
   });
+}
+
+/** "photo", "text" or "shape": the noun in a step's name. */
+function noun(layer: Layer): string {
+  return layer.kind.type === "image" ? "photo" : layer.kind.type;
+}
+
+function selectedLayer(): Layer | null {
+  const { project, selectedId } = state();
+  return project?.layers.find((l) => l.id === selectedId) ?? null;
+}
+
+/** Delete the selected layer; nothing is selected afterwards. */
+export function deleteSelected() {
+  const layer = selectedLayer();
+  if (!layer) return;
+  state().applyEdit(`Delete ${noun(layer)}`, (p) => removeLayer(p, layer.id));
+  state().select(null);
+}
+
+/** Copy the selected layer just above itself, offset a little, and select the copy. */
+export function duplicateSelected() {
+  const layer = selectedLayer();
+  if (!layer) return;
+  const copyId = newLayerId();
+  state().applyEdit(`Duplicate ${noun(layer)}`, (p) => duplicateLayer(p, layer.id, copyId));
+  // During a gesture the edit waits for its end; select the copy only once it exists.
+  if (state().project?.layers.some((l) => l.id === copyId)) state().select(copyId);
+}
+
+/** One step up ("forward") or down the stack; at the end of it, nothing (and no undo step). */
+export function restackSelected(dir: RestackDirection) {
+  const layer = selectedLayer();
+  if (!layer) return;
+  const label = dir === "forward" ? `Bring ${noun(layer)} forward` : `Send ${noun(layer)} backward`;
+  state().applyEdit(label, (p) => restackLayer(p, layer.id, dir));
 }
 
 /** P0-7: 15 image layers spread across the world, some crossing seams. */
@@ -147,7 +120,7 @@ export function stress(sources: PreviewSources) {
     const cy = worldH * (0.25 + (0.5 * ((k * 7) % 5)) / 4);
     layers.push(imageLayer(asset, rec.width, rec.height, cx, cy, sw * 0.55, worldH * 0.45, ((k * 23) % 40) - 20));
   }
-  state().addLayers(layers);
+  state().addLayers(layers, "Stress test");
 }
 
 /** A text layer straddling the first seam, to exercise `render_text_preview`. */
@@ -155,57 +128,25 @@ export function addText() {
   const project = state().project;
   if (!project) return;
   const [sw, sh] = slideSize(project);
-  state().addLayers([
-    {
-      id: newLayerId(),
-      kind: {
-        type: "text",
-        text: "Seamless",
-        font: "Inter",
-        fontSize: 160,
-        lineHeight: 1.2,
-        color: { r: 20, g: 20, b: 20, a: 255 },
-        align: "center",
+  state().addLayers(
+    [
+      {
+        id: newLayerId(),
+        kind: {
+          type: "text",
+          text: "Seamless",
+          font: "Inter",
+          fontSize: 160,
+          lineHeight: 1.2,
+          color: { r: 20, g: 20, b: 20, a: 255 },
+          align: "center",
+        },
+        transform: { cx: sw, cy: sh * 0.8, width: sw * 0.9, height: 240, rotationDeg: 0, flipX: false, flipY: false },
+        opacity: 1,
+        blend: "normal",
+        mask: null,
       },
-      transform: { cx: sw, cy: sh * 0.8, width: sw * 0.9, height: 240, rotationDeg: 0, flipX: false, flipY: false },
-      opacity: 1,
-      blend: "normal",
-      mask: null,
-    },
-  ]);
-}
-
-export function exportNow() {
-  return run("Exporting…", async () => {
-    if (!state().project) return;
-    await flushAutosave();
-    state().patch({ exportResult: null, galleryUris: null });
-    // Snapshot the project and its revision together, after the save.
-    const project = state().project;
-    const seq = state().editSeq;
-    if (!project) return;
-    const result = await ipc.exportProject(project);
-    // An edit made while exporting means these files no longer match the canvas.
-    if (state().editSeq !== seq || state().project?.id !== project.id) {
-      state().patch({ error: "The project changed while exporting. Export again to share the latest version." });
-      return;
-    }
-    state().patch({ exportResult: result });
-  });
-}
-
-export function saveToGallery() {
-  return run("Saving to gallery…", async () => {
-    const files = state().exportResult?.files;
-    if (!files?.length) return;
-    state().patch({ galleryUris: await ipc.saveToGallery(files) });
-  });
-}
-
-export function share() {
-  return run("Sharing…", async () => {
-    const files = state().exportResult?.files;
-    if (!files?.length) return;
-    await ipc.shareSlides(files);
-  });
+    ],
+    "Add text",
+  );
 }

@@ -300,33 +300,42 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /** All or nothing, see [saveAllOrNothing]. */
   @RequiresApi(Build.VERSION_CODES.Q)
   private fun insertAll(files: List<String>): List<String> {
     val resolver = activity.contentResolver
     val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-    return files.mapIndexed { i, path ->
-      val file = File(path)
-      val pending = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, GALLERY_DIR)
-        put(MediaStore.Images.Media.IS_PENDING, 1)
+    val mediaStore = object : GalleryRows<Uri> {
+      override fun insertPending(source: String): Uri {
+        val name = File(source).name
+        val pending = ContentValues().apply {
+          put(MediaStore.Images.Media.DISPLAY_NAME, name)
+          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+          put(MediaStore.Images.Media.RELATIVE_PATH, GALLERY_DIR)
+          put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        return resolver.insert(collection, pending) ?: throw IOException("MediaStore insert failed for $name")
       }
-      val uri = resolver.insert(collection, pending)
-        ?: throw IOException("MediaStore insert failed for ${file.name}")
-      try {
-        val out = resolver.openOutputStream(uri) ?: throw IOException("cannot write $uri")
-        out.use { dst -> FileInputStream(file).use { it.copyTo(dst, COPY_BUFFER) } }
+
+      override fun write(row: Uri, source: String) {
+        val out = resolver.openOutputStream(row) ?: throw IOException("cannot write $row")
+        out.use { dst -> FileInputStream(File(source)).use { it.copyTo(dst, COPY_BUFFER) } }
+      }
+
+      // DATE_TAKEN comes from the export's own EXIF (export.rs ordering_exif):
+      // MediaProvider ignores an app-set DATE_TAKEN once it scans the file.
+      override fun publish(row: Uri): Boolean {
         val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-        resolver.update(uri, done, null, null)
-        // DATE_TAKEN comes from the export's own EXIF (export.rs ordering_exif):
-        // MediaProvider ignores an app-set DATE_TAKEN once it scans the file.
-      } catch (e: Exception) {
-        resolver.delete(uri, null, null)
-        throw e
+        return resolver.update(row, done, null, null) == 1
       }
-      uri.toString()
+
+      override fun delete(row: Uri) {
+        resolver.delete(row, null, null)
+      }
     }
+    return saveAllOrNothing(files, mediaStore) { row, e ->
+      Log.w(TAG, "saveToGallery: could not remove $row after a failed save", e)
+    }.map { it.toString() }
   }
 
   @Suppress("DEPRECATION")

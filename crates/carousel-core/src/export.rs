@@ -23,6 +23,12 @@ pub struct ExportReport {
     pub files: Vec<PathBuf>,
     pub per_slide_ms: Vec<u64>,
     pub total_ms: u64,
+    /// Size of every slide, in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// Size of each file on disk, in slide order.
+    pub file_bytes: Vec<u64>,
+    pub jpeg_quality: u8,
 }
 
 /// Exports every slide in order. Only one slide pixmap is alive at a time.
@@ -37,6 +43,7 @@ pub fn export_slides(
     fs::create_dir_all(out_dir)?;
     let mut files = Vec::with_capacity(project.slide_count as usize);
     let mut per_slide_ms = Vec::with_capacity(project.slide_count as usize);
+    let mut file_bytes = Vec::with_capacity(project.slide_count as usize);
     let base_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -47,13 +54,23 @@ pub fn export_slides(
         let pixmap = render::render_slide(project, index, images, fonts)?;
         let rgb = to_rgb(&pixmap);
         drop(pixmap);
-        write_jpeg(&path, &rgb, &ordering_exif(base_secs + index as u64))?;
+        let bytes = write_jpeg(&path, &rgb, &ordering_exif(base_secs + index as u64))?;
         let ms = slide_started.elapsed().as_millis() as u64;
         log::info!(target: "CarouselStudio", "export slide={} ms={}", index + 1, ms);
         files.push(path);
         per_slide_ms.push(ms);
+        file_bytes.push(bytes);
     }
-    Ok(ExportReport { files, per_slide_ms, total_ms: started.elapsed().as_millis() as u64 })
+    let (width, height) = project.aspect.slide_size();
+    Ok(ExportReport {
+        files,
+        per_slide_ms,
+        total_ms: started.elapsed().as_millis() as u64,
+        width,
+        height,
+        file_bytes,
+        jpeg_quality: JPEG_QUALITY,
+    })
 }
 
 /// Demultiplies and drops alpha: JPEG has none.
@@ -68,7 +85,8 @@ fn to_rgb(pixmap: &tiny_skia::Pixmap) -> image::RgbImage {
 
 /// JFIF + APP2 ICC_PROFILE (sRGB) + a minimal APP1 carrying only a capture
 /// time. Nothing from the source photos is ever written (no GPS, no camera).
-fn write_jpeg(path: &Path, rgb: &image::RgbImage, exif: &[u8]) -> Result<()> {
+/// Returns the number of bytes written.
+fn write_jpeg(path: &Path, rgb: &image::RgbImage, exif: &[u8]) -> Result<u64> {
     let mut bytes = Vec::new();
     let mut encoder = JpegEncoder::new_with_quality(&mut bytes, JPEG_QUALITY);
     encoder.set_icc_profile(crate::color::srgb_icc_profile().to_vec()).map_err(|e| Error::Encode(e.to_string()))?;
@@ -76,8 +94,8 @@ fn write_jpeg(path: &Path, rgb: &image::RgbImage, exif: &[u8]) -> Result<()> {
     encoder
         .write_image(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8)
         .map_err(|e| Error::Encode(e.to_string()))?;
-    fs::write(path, bytes)?;
-    Ok(())
+    fs::write(path, &bytes)?;
+    Ok(bytes.len() as u64)
 }
 
 /// TIFF/EXIF bytes holding exactly two tags: DateTimeOriginal (UTC) and

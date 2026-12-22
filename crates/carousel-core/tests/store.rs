@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use carousel_core::Error;
 use carousel_core::model::{
-    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, SCHEMA_VERSION, Transform,
+    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Rgba8, SCHEMA_VERSION, Transform,
 };
 use carousel_core::platform::AppDirs;
 use carousel_core::store::{
@@ -238,4 +238,39 @@ fn list_is_newest_first_and_delete_removes_the_directory() {
     delete_project(&dirs, "a").unwrap(); // idempotent
     assert!(delete_project(&dirs, "..").is_err());
     assert!(open_project(&dirs, "a").is_err());
+}
+
+#[test]
+fn background_must_be_opaque_and_old_files_are_repaired() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let mut p = project("p1", "opaque");
+    p.background = Rgba8 { r: 10, g: 20, b: 30, a: 255 };
+    save_project(&dirs, &p).unwrap();
+
+    // JPEG has no alpha: a translucent background is never written.
+    for a in [0, 128, 254] {
+        let mut bad = project("p1", "translucent");
+        bad.background = Rgba8 { r: 10, g: 20, b: 30, a };
+        assert!(
+            matches!(save_project(&dirs, &bad), Err(Error::InvalidProject(m)) if m.contains("background")),
+            "a = {a}"
+        );
+    }
+    assert_eq!(names(&dir_of(&dirs, "p1")), ["project.json"], "nothing written");
+
+    // An older file with a = 0 is repaired on read, not treated as corrupt:
+    // open uses project.json itself, not the .bak.
+    save_project(&dirs, &project("p1", "older")).unwrap();
+    let path = dir_of(&dirs, "p1").join("project.json");
+    let json = fs::read_to_string(&path).unwrap();
+    let translucent = json.replace("\"a\": 255\n  }", "\"a\": 0\n  }");
+    assert_ne!(translucent, json, "background alpha found in {json}");
+    fs::write(&path, &translucent).unwrap();
+    let repaired = parse_project(&translucent).unwrap();
+    assert_eq!(repaired.background, Rgba8::WHITE);
+    let opened = open_project(&dirs, "p1").unwrap();
+    assert_eq!(opened.recovery, None);
+    assert_eq!(opened.project.name, "older");
+    assert_eq!(opened.project.background.a, 255);
 }

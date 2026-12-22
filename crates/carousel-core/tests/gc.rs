@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use carousel_core::gc::{ASSET_GRACE_MS, sweep, sweep_with_proxy_limit};
 use carousel_core::model::{Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Transform};
 use carousel_core::platform::{AppDirs, Clock};
-use carousel_core::store::save_project;
+use carousel_core::store::{delete_project, duplicate_project, save_project};
 
 const HOUR: u64 = 60 * 60 * 1000;
 
@@ -171,4 +171,46 @@ fn old_exports_are_deleted_new_ones_kept() {
     assert!(!dirs.exports().join("stray.jpg").exists());
     assert_eq!(report.exports_deleted, 2);
     assert_eq!(report.bytes_freed, 540);
+}
+
+#[test]
+fn duplicate_shares_assets_that_outlive_the_original() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    let old = now - ASSET_GRACE_MS - HOUR;
+    asset(&dirs, 1, old);
+    asset(&dirs, 2, old);
+    save_project(&dirs, &project_using("orig", &[1, 2])).unwrap();
+    duplicate_project(&dirs, "orig", "copy").unwrap();
+
+    delete_project(&dirs, "orig").unwrap();
+    let report = sweep(&dirs, &FakeClock(now), 7 * 24 * HOUR).unwrap();
+    assert_eq!(report.assets_deleted, 0);
+    assert_eq!(exists(&dirs, 1), (true, true, true));
+    assert_eq!(exists(&dirs, 2), (true, true, true));
+
+    delete_project(&dirs, "copy").unwrap();
+    let report = sweep(&dirs, &FakeClock(now), 7 * 24 * HOUR).unwrap();
+    assert_eq!(report.assets_deleted, 2);
+    assert_eq!(exists(&dirs, 1), (false, false, false));
+}
+
+#[test]
+fn thumbnails_of_deleted_projects_are_swept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    save_project(&dirs, &project_using("kept", &[])).unwrap();
+    file(&dirs.project_thumbs().join("kept_5.jpg"), 30, now);
+    file(&dirs.project_thumbs().join("gone_5.jpg"), 20, now);
+    file(&dirs.project_thumbs().join("gone_6.jpg"), 10, now);
+
+    let report = sweep(&dirs, &FakeClock(now), HOUR).unwrap();
+    assert_eq!(report.thumbnails_deleted, 2);
+    assert_eq!(report.bytes_freed, 30);
+    assert!(dirs.project_thumbs().join("kept_5.jpg").is_file());
+    assert!(!dirs.project_thumbs().join("gone_5.jpg").exists());
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(json["thumbnailsDeleted"], 2);
 }

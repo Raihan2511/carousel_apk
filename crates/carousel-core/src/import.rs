@@ -466,7 +466,7 @@ fn write_proxies(proxy: &RgbaImage, proxy_path: &Path, thumb_path: &Path) -> Res
 }
 
 /// JPEG has no alpha: transparent pixels are composited over white.
-fn encode_jpeg(img: &RgbaImage) -> Result<Vec<u8>> {
+pub(crate) fn encode_jpeg(img: &RgbaImage) -> Result<Vec<u8>> {
     let mut rgb = Vec::with_capacity(img.width() as usize * img.height() as usize * 3);
     for p in img.pixels() {
         let a = u32::from(p[3]);
@@ -483,7 +483,7 @@ fn encode_jpeg(img: &RgbaImage) -> Result<Vec<u8>> {
 
 /// Write to `<path>.tmp`, then rename over `path`. `durable` adds an fsync
 /// (originals); the proxy cache can be rebuilt, so it skips it.
-fn write_atomic(path: &Path, bytes: &[u8], durable: bool) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8], durable: bool) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

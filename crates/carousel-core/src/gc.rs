@@ -1,5 +1,5 @@
 //! LANE A2. Mark-and-sweep of unreferenced assets, proxy cache trimming,
-//! stale export cleanup.
+//! stale export cleanup, thumbnails of deleted projects.
 
 use std::collections::HashSet;
 use std::fs;
@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::error::Result;
 use crate::model::AssetId;
 use crate::platform::{AppDirs, Clock};
+use crate::thumbs;
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +23,8 @@ pub struct GcReport {
     pub proxies_deleted: usize,
     /// Entries (export directories or stray files) removed from `exports/`.
     pub exports_deleted: usize,
+    /// Project thumbnails removed because their project is gone.
+    pub thumbnails_deleted: usize,
     pub bytes_freed: u64,
 }
 
@@ -35,7 +38,7 @@ const PROJECT_FILES: [&str; 3] = ["project.json", "project.json.bak", "project.j
 
 /// Delete assets no project references and older than `ASSET_GRACE_MS`
 /// (by file mtime), trim proxies oldest-first above the limit, delete exports
-/// older than `exports_older_than_ms`.
+/// older than `exports_older_than_ms`, delete thumbnails of deleted projects.
 pub fn sweep(dirs: &AppDirs, clock: &dyn Clock, exports_older_than_ms: u64) -> Result<GcReport> {
     sweep_with_proxy_limit(dirs, clock, exports_older_than_ms, PROXY_CACHE_LIMIT_BYTES)
 }
@@ -52,19 +55,23 @@ pub fn sweep_with_proxy_limit(
     sweep_assets(dirs, now, &mut report)?;
     trim_proxies(dirs, proxy_limit_bytes, &mut report)?;
     sweep_exports(dirs, now, exports_older_than_ms, &mut report)?;
+    let (thumbnails, bytes) = thumbs::sweep_orphans(dirs)?;
+    report.thumbnails_deleted += thumbnails;
+    report.bytes_freed += bytes;
     log::info!(
         target: "CarouselStudio",
-        "gc assets={} proxies={} exports={} freed={}",
+        "gc assets={} proxies={} exports={} thumbnails={} freed={}",
         report.assets_deleted,
         report.proxies_deleted,
         report.exports_deleted,
+        report.thumbnails_deleted,
         report.bytes_freed
     );
     Ok(report)
 }
 
 /// Directory entries with their size and mtime; a missing directory is empty.
-fn list(dir: &Path) -> Result<Vec<(PathBuf, fs::Metadata)>> {
+pub(crate) fn list(dir: &Path) -> Result<Vec<(PathBuf, fs::Metadata)>> {
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -78,12 +85,12 @@ fn list(dir: &Path) -> Result<Vec<(PathBuf, fs::Metadata)>> {
     Ok(out)
 }
 
-fn mtime_ms(meta: &fs::Metadata) -> u64 {
+pub(crate) fn mtime_ms(meta: &fs::Metadata) -> u64 {
     meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Removes a file, counting its size. Already gone counts as nothing.
-fn remove_file(path: &Path) -> Result<Option<u64>> {
+pub(crate) fn remove_file(path: &Path) -> Result<Option<u64>> {
     let len = match fs::metadata(path) {
         Ok(m) => m.len(),
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),

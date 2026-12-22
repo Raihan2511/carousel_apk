@@ -32,5 +32,7 @@ pub mod import;
 pub mod orient;
 #[cfg(feature = "engine")]
 pub mod store;
+#[cfg(feature = "engine")]
+pub mod thumbs;
 
 pub use error::{Error, Result};

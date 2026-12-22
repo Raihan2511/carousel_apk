@@ -1,5 +1,8 @@
 //! LANE A2. Project files: atomic autosave, .bak, crash detection, migration.
 //! Layout: <data>/projects/<id>/{project.json, project.json.bak, .session}
+//!
+//! The folder is the index (Phase 1 D1): the Projects screen is built from
+//! each directory's own files by [`list_summaries`], which never writes.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -8,7 +11,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::model::{LayerKind, MAX_SLIDES, MIN_SLIDES, Mask, Project, SCHEMA_VERSION};
+use crate::gc::mtime_ms;
+use crate::model::{Aspect, LayerKind, MAX_SLIDES, MIN_SLIDES, Mask, Project, SCHEMA_VERSION};
 use crate::platform::{AppDirs, Clock, SystemClock};
 
 const PROJECT_FILE: &str = "project.json";
@@ -16,6 +20,13 @@ const BACKUP_FILE: &str = "project.json.bak";
 const TEMP_FILE: &str = "project.json.tmp";
 const SESSION_FILE: &str = ".session";
 const CORRUPT_PREFIX: &str = "project.json.corrupt-";
+
+/// Longest project name, in characters (not bytes).
+pub const MAX_NAME_CHARS: usize = 80;
+/// Appended to the name of a duplicate.
+const COPY_SUFFIX: &str = " copy";
+/// Name used when a file has none, as in `migrate_v0_to_v1`.
+const DEFAULT_NAME: &str = "Untitled";
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
@@ -31,6 +42,24 @@ pub enum Recovery {
 pub struct OpenedProject {
     pub project: Project,
     pub recovery: Option<Recovery>,
+}
+
+/// One card on the Projects screen, read without opening the project.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSummary {
+    pub id: String,
+    pub name: String,
+    pub aspect: Aspect,
+    pub slide_count: u32,
+    pub layer_count: u32,
+    /// Mtime of the file the summary was read from (for a damaged project,
+    /// the newest project file). Also the project thumbnail's cache key.
+    pub modified_ms: u64,
+    /// `.session` was left behind: the last run did not close it cleanly.
+    pub unclean_shutdown: bool,
+    /// No project file parses; the other fields are best effort.
+    pub damaged: bool,
 }
 
 /// Directory of project `id`, refusing ids that would escape `projects/`.
@@ -141,6 +170,81 @@ pub fn list_projects(dirs: &AppDirs) -> Result<Vec<String>> {
     Ok(found.into_iter().map(|(_, id)| id).collect())
 }
 
+/// Every project, most recently saved first (ties by id). Read-only: never
+/// writes `.session`, never promotes a `.tmp` or keeps a corrupt copy. A
+/// directory whose project files all fail to parse is listed as `damaged`.
+pub fn list_summaries(dirs: &AppDirs) -> Result<Vec<ProjectSummary>> {
+    let entries = match fs::read_dir(dirs.projects()) {
+        Ok(e) => e,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let Ok(id) = entry.file_name().into_string() else { continue };
+        if check_id(&id).is_err() || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        if let Some(summary) = summarize(id, &entry.path())? {
+            found.push(summary);
+        }
+    }
+    found.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then_with(|| a.id.cmp(&b.id)));
+    Ok(found)
+}
+
+/// [`list_summaries`] for one project.
+pub fn read_summary(dirs: &AppDirs, id: &str) -> Result<ProjectSummary> {
+    summarize(id.to_owned(), &project_dir(dirs, id)?)?.ok_or_else(|| Error::InvalidProject(format!("no project {id}")))
+}
+
+/// Sets the name (trimmed, 1..=`MAX_NAME_CHARS` characters, no control
+/// characters) with an ordinary atomic save.
+///
+/// Refused while project.json is broken: saving would turn the good `.bak`
+/// into the broken file. Opening the project recovers it first.
+pub fn rename_project(dirs: &AppDirs, id: &str, name: &str) -> Result<ProjectSummary> {
+    let name = check_name(name)?;
+    let dir = project_dir(dirs, id)?;
+    let mut project = match read_on_disk(&dir)? {
+        OnDisk::Readable { file: BACKUP_FILE, .. } if dir.join(PROJECT_FILE).exists() => {
+            return Err(Error::InvalidProject(format!(
+                "project {id}: project.json is damaged; open the project to recover it first"
+            )));
+        }
+        OnDisk::Readable { project, .. } => project,
+        OnDisk::Damaged { .. } => return Err(Error::InvalidProject(format!("project {id} is damaged"))),
+        OnDisk::Missing => return Err(Error::InvalidProject(format!("no project {id}"))),
+    };
+    project.name = name.to_owned();
+    save_project(dirs, &project)?;
+    read_summary(dirs, id)
+}
+
+/// Saves a copy of `src_id` as `new_id`, named "<name> copy". Assets are
+/// content-addressed, so both projects simply reference the same files.
+pub fn duplicate_project(dirs: &AppDirs, src_id: &str, new_id: &str) -> Result<ProjectSummary> {
+    let (mut project, _) = read_project(dirs, src_id)?;
+    if project_dir(dirs, new_id)?.exists() {
+        return Err(Error::InvalidProject(format!("project {new_id} already exists")));
+    }
+    project.id = new_id.to_owned();
+    project.name = copy_name(&project.name);
+    save_project(dirs, &project)?;
+    read_summary(dirs, new_id)
+}
+
+/// The project as [`list_summaries`] sees it, and the mtime of its file.
+/// Read-only; an error if no project file parses.
+pub(crate) fn read_project(dirs: &AppDirs, id: &str) -> Result<(Project, u64)> {
+    match read_on_disk(&project_dir(dirs, id)?)? {
+        OnDisk::Readable { project, modified_ms, .. } => Ok((project, modified_ms)),
+        OnDisk::Damaged { .. } => Err(Error::InvalidProject(format!("project {id} is damaged"))),
+        OnDisk::Missing => Err(Error::InvalidProject(format!("no project {id}"))),
+    }
+}
+
 /// Removes the whole project directory. Assets are left to `gc::sweep`.
 pub fn delete_project(dirs: &AppDirs, id: &str) -> Result<()> {
     match fs::remove_dir_all(project_dir(dirs, id)?) {
@@ -171,7 +275,19 @@ pub fn parse_project(json: &str) -> Result<Project> {
         version += 1;
         value["schemaVersion"] = Value::from(version);
     }
-    let project: Project = serde_json::from_value(value).map_err(|e| Error::InvalidProject(e.to_string()))?;
+    let mut project: Project = serde_json::from_value(value).map_err(|e| Error::InvalidProject(e.to_string()))?;
+    // Slides are JPEG, which has no alpha. Older builds could save a
+    // translucent background; repair it here so such a file is not treated
+    // as corrupt and replaced by its .bak.
+    if project.background.a != 255 {
+        log::warn!(
+            target: "CarouselStudio",
+            "project {}: background alpha {} repaired to 255",
+            project.id,
+            project.background.a
+        );
+        project.background.a = 255;
+    }
     validate(&project)?;
     Ok(project)
 }
@@ -196,6 +312,9 @@ pub fn validate(project: &Project) -> Result<()> {
     }
     if !(MIN_SLIDES..=MAX_SLIDES).contains(&project.slide_count) {
         return bad(format!("slideCount {} outside {MIN_SLIDES}..={MAX_SLIDES}", project.slide_count));
+    }
+    if project.background.a != 255 {
+        return bad(format!("background alpha {} != 255", project.background.a));
     }
     for layer in &project.layers {
         let t = &layer.transform;
@@ -222,13 +341,111 @@ pub fn validate(project: &Project) -> Result<()> {
 }
 
 /// Ids are directory names: no separators, no `.`/`..`, not empty.
-fn check_id(id: &str) -> Result<()> {
+pub(crate) fn check_id(id: &str) -> Result<()> {
     let ok = !id.is_empty() && id != "." && id != ".." && !id.contains(['/', '\\', '\0']) && id.len() <= 128;
     if ok { Ok(()) } else { Err(Error::InvalidProject(format!("bad project id {id:?}"))) }
 }
 
 fn load(path: &Path) -> Result<Project> {
     parse_project(&fs::read_to_string(path)?)
+}
+
+/// What a project directory holds, read without changing anything.
+enum OnDisk {
+    /// Parsed from `file`, whose mtime is `modified_ms`.
+    Readable { project: Project, file: &'static str, modified_ms: u64 },
+    /// Project files exist but none parses; `modified_ms` of the newest.
+    Damaged { modified_ms: u64 },
+    /// None of the project files exists: not a project directory.
+    Missing,
+}
+
+/// Read-only twin of `open_project`'s choice of file: project.json, else
+/// the .tmp when project.json is missing (a crash between the renames of
+/// `save_project`), else .bak.
+fn read_on_disk(dir: &Path) -> Result<OnDisk> {
+    let tmp_counts = !dir.join(PROJECT_FILE).exists();
+    let mut newest = None;
+    for file in [PROJECT_FILE, TEMP_FILE, BACKUP_FILE] {
+        if file == TEMP_FILE && !tmp_counts {
+            continue;
+        }
+        let path = dir.join(file);
+        let modified_ms = match fs::metadata(&path) {
+            Ok(m) => mtime_ms(&m),
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        newest = newest.max(Some(modified_ms));
+        match load(&path) {
+            Ok(project) => return Ok(OnDisk::Readable { project, file, modified_ms }),
+            Err(e) => log::warn!(target: "CarouselStudio", "read {}: {e}", path.display()),
+        }
+    }
+    Ok(newest.map_or(OnDisk::Missing, |modified_ms| OnDisk::Damaged { modified_ms }))
+}
+
+/// `None` when `dir` holds no project files.
+fn summarize(id: String, dir: &Path) -> Result<Option<ProjectSummary>> {
+    let unclean_shutdown = dir.join(SESSION_FILE).exists();
+    Ok(match read_on_disk(dir)? {
+        OnDisk::Readable { project, modified_ms, .. } => Some(ProjectSummary {
+            id,
+            name: project.name,
+            aspect: project.aspect,
+            slide_count: project.slide_count,
+            layer_count: project.layers.len() as u32,
+            modified_ms,
+            unclean_shutdown,
+            damaged: false,
+        }),
+        OnDisk::Damaged { modified_ms } => Some(damaged_summary(id, dir, modified_ms, unclean_shutdown)),
+        OnDisk::Missing => None,
+    })
+}
+
+/// Whatever the first file that is still JSON says (a schema-invalid file
+/// usually is; a truncated one is not), else defaults.
+fn damaged_summary(id: String, dir: &Path, modified_ms: u64, unclean_shutdown: bool) -> ProjectSummary {
+    let json = [PROJECT_FILE, TEMP_FILE, BACKUP_FILE]
+        .iter()
+        .find_map(|f| serde_json::from_str::<Value>(&fs::read_to_string(dir.join(f)).ok()?).ok())
+        .unwrap_or(Value::Null);
+    let count = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+    ProjectSummary {
+        id,
+        name: json["name"].as_str().unwrap_or(DEFAULT_NAME).to_owned(),
+        aspect: serde_json::from_value(json["aspect"].clone()).unwrap_or(Aspect::Portrait4x5),
+        slide_count: count(&json["slideCount"]).unwrap_or(0),
+        layer_count: json["layers"].as_array().map_or(0, |l| l.len() as u32),
+        modified_ms,
+        unclean_shutdown,
+        damaged: true,
+    }
+}
+
+/// Trimmed name, or why it is refused.
+fn check_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    let chars = name.chars().count();
+    if !(1..=MAX_NAME_CHARS).contains(&chars) {
+        return Err(Error::InvalidProject(format!("name must be 1 to {MAX_NAME_CHARS} characters, got {chars}")));
+    }
+    if name.chars().any(char::is_control) {
+        return Err(Error::InvalidProject("name contains a control character".into()));
+    }
+    Ok(name)
+}
+
+/// "<name> copy", shortening `name` so the result fits `MAX_NAME_CHARS`.
+fn copy_name(name: &str) -> String {
+    let keep = MAX_NAME_CHARS - COPY_SUFFIX.chars().count();
+    let base: String = name.trim().chars().take(keep).collect();
+    let base = match base.trim_end() {
+        "" => DEFAULT_NAME,
+        b => b,
+    };
+    format!("{base}{COPY_SUFFIX}")
 }
 
 /// Make the renames themselves durable. Best effort: not every platform lets

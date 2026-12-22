@@ -30,6 +30,10 @@ impl AppDirs {
     pub fn exports(&self) -> PathBuf {
         self.cache.join("exports")
     }
+    /// Projects screen thumbnails: `<id>_<modifiedMs>.jpg` (see `thumbs`).
+    pub fn project_thumbs(&self) -> PathBuf {
+        self.cache.join("project-thumbs")
+    }
     /// Original bytes of an asset.
     pub fn asset_original(&self, id: &AssetId) -> PathBuf {
         self.assets().join(format!("{}.orig", id.0))

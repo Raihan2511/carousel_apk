@@ -215,11 +215,22 @@ fn rasterize_layer(
             }
         }
         LayerKind::Text { .. } => {
-            let bitmap = text::render_text_layer(layer, 1.0, fonts)?;
-            let src = rgba_to_pixmap(&bitmap)?;
-            // At scale 1.0 a bitmap pixel is a local unit, so local→raster is the pattern transform.
+            // Only the part of the box this raster can show, so a text box
+            // enlarged far past the world costs no more than the world.
+            // The window depends only on the layer and the world, never on
+            // the target slide, which keeps slides identical to the panorama.
+            let Some(win) = text_window(layer, local, w, h)? else { return Ok(Some(LayerRaster { x: x0, y: y0, pixmap })) };
+            let mut src = Pixmap::new(win.w, win.h)
+                .ok_or_else(|| Error::Render(format!("layer {}: text window {win:?}", layer.id)))?;
+            let row = win.w as usize;
+            let px = src.pixels_mut();
+            text::rasterize_text(layer, 1.0, win, fonts, |x, y, [r, g, b, a]| {
+                px[y as usize * row + x as usize] = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
+            })?;
+            // At scale 1.0 a bitmap pixel is a local unit, offset by the window.
+            let to_raster = Affine::translate(win.x as f64, win.y as f64).then(local);
             let paint = Paint {
-                shader: Pattern::new(src.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, to_skia(local)),
+                shader: Pattern::new(src.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, to_skia(to_raster)),
                 anti_alias: true,
                 ..Paint::default()
             };
@@ -227,6 +238,28 @@ fn rasterize_layer(
         }
     }
     Ok(Some(LayerRaster { x: x0, y: y0, pixmap }))
+}
+
+/// Pixels of the text box (at scale 1) that can land in a `w`×`h` layer
+/// raster, plus a margin for bilinear sampling. `None` if none can.
+fn text_window(layer: &Layer, local_to_raster: Affine, w: u32, h: u32) -> Result<Option<text::TextWindow>> {
+    /// Bilinear reads one pixel either side; two keeps edge samples unpadded.
+    const MARGIN: f64 = 2.0;
+    let inv = local_to_raster
+        .invert()
+        .ok_or_else(|| Error::Render(format!("layer {}: transform is not invertible", layer.id)))?;
+    let corners = [(0.0, 0.0), (w as f64, 0.0), (0.0, h as f64), (w as f64, h as f64)].map(|(x, y)| inv.apply(x, y));
+    let (box_w, box_h) = text::text_raster_size(layer, 1.0);
+    let lo = |i: usize| corners.iter().map(|c| if i == 0 { c.0 } else { c.1 }).fold(f64::INFINITY, f64::min);
+    let hi = |i: usize| corners.iter().map(|c| if i == 0 { c.0 } else { c.1 }).fold(f64::NEG_INFINITY, f64::max);
+    let x0 = (lo(0) - MARGIN).floor().max(0.0);
+    let y0 = (lo(1) - MARGIN).floor().max(0.0);
+    let x1 = (hi(0) + MARGIN).ceil().min(box_w as f64);
+    let y1 = (hi(1) + MARGIN).ceil().min(box_h as f64);
+    if !(x1 > x0 && y1 > y0) {
+        return Ok(None);
+    }
+    Ok(Some(text::TextWindow { x: x0 as u32, y: y0 as u32, w: (x1 - x0) as u32, h: (y1 - y0) as u32 }))
 }
 
 /// Fills a path given in the layer's local box, mapped by `local_to_raster`.

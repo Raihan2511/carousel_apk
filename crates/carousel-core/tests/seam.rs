@@ -85,6 +85,40 @@ fn every_slide_is_pixel_identical_to_its_panorama_crop() {
     }
 }
 
+/// Review finding #2: a text box pinched to 10x (and further, rotated) hangs
+/// far outside the world. Export must only rasterise the visible part (this
+/// used to allocate ~445 MiB for 9720x2400) and seams must stay exact.
+#[test]
+fn enlarged_text_far_past_the_world_still_matches_the_panorama() {
+    let fonts = FontSet::bundled();
+    let images = DirImages::new(fixtures().join("images"));
+    let (_, base) = load_projects().into_iter().find(|(n, _)| n == "text").expect("text fixture");
+    for (scale, rotation) in [(10.0, None), (20.0, Some(17.0))] {
+        let mut project = base.clone();
+        for layer in project.layers.iter_mut() {
+            if matches!(layer.kind, LayerKind::Text { .. }) {
+                layer.transform.width *= scale;
+                layer.transform.height *= scale;
+                if let Some(r) = rotation {
+                    layer.transform.rotation_deg = r;
+                }
+            }
+        }
+        let panorama = render_reference_panorama(&project, &images, &fonts).unwrap();
+        let (sw, sh) = project.aspect.slide_size();
+        let row = (panorama.width() * 4) as usize;
+        for i in 0..project.slide_count {
+            let slide = render_slide(&project, i, &images, &fonts).unwrap();
+            let differs = (0..sh as usize).any(|y| {
+                let off = y * row + (i * sw * 4) as usize;
+                panorama.data()[off..off + (sw * 4) as usize]
+                    != slide.data()[y * (sw * 4) as usize..(y + 1) * (sw * 4) as usize]
+            });
+            assert!(!differs, "x{scale} rotation {rotation:?}: slide {i} differs from the panorama crop");
+        }
+    }
+}
+
 #[test]
 fn panoramas_match_committed_expected_renders() {
     let update = std::env::var_os("UPDATE_EXPECTED").is_some_and(|v| v == "1");

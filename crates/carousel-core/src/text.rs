@@ -65,26 +65,88 @@ impl FontSet {
     }
 }
 
+/// Largest full-box raster [`render_text_layer`] will allocate (RGBA8, so
+/// 4 bytes a pixel: 128 MiB). Export never needs a full box: it uses
+/// [`rasterize_text`] on the visible window only.
+pub const MAX_TEXT_PIXELS: u64 = 32 * 1024 * 1024;
+
+/// Rows accumulated at once. The f32 accumulator is 16 bytes a pixel, so it is
+/// kept to one band (64 rows) instead of the whole raster.
+const BAND_ROWS: u32 = 64;
+
+/// A rectangle of a text layer's raster, in raster pixels at the render scale
+/// (0,0 = the box's top-left).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextWindow {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// Size of a text layer's full raster at `scale`: ceil(width·scale) × ceil(height·scale).
+pub fn text_raster_size(layer: &Layer, scale: f32) -> (u32, u32) {
+    let w = (layer.transform.width.abs() as f32 * scale).ceil().max(1.0) as u32;
+    let h = (layer.transform.height.abs() as f32 * scale).ceil().max(1.0) as u32;
+    (w, h)
+}
+
 /// Rasterise a text layer's local box at `scale` (1.0 = export size) into a
 /// straight-alpha RGBA image of size ceil(width·scale) × ceil(height·scale).
-/// The preview shows this bitmap; export draws the same glyphs at scale 1.0.
+/// The preview shows this bitmap; export draws the same pixels (see
+/// [`rasterize_text`]).
 ///
 /// `lineHeight` is a multiple of `fontSize` (like CSS unitless line-height).
-/// Text overflowing the box is clipped, not resized.
+/// Text overflowing the box is clipped, not resized. Fails rather than
+/// allocate more than [`MAX_TEXT_PIXELS`].
 pub fn render_text_layer(layer: &Layer, scale: f32, fonts: &FontSet) -> Result<image::RgbaImage> {
+    check_scale(scale)?;
+    let (w, h) = text_raster_size(layer, scale);
+    if w as u64 * h as u64 > MAX_TEXT_PIXELS {
+        return Err(Error::Render(format!(
+            "layer {}: text raster {w}x{h} at scale {scale} is too large (limit {MAX_TEXT_PIXELS} pixels)",
+            layer.id
+        )));
+    }
+    let mut out = image::RgbaImage::new(w, h);
+    rasterize_text(layer, scale, TextWindow { x: 0, y: 0, w, h }, fonts, |x, y, px| {
+        out.put_pixel(x, y, image::Rgba(px))
+    })?;
+    Ok(out)
+}
+
+/// Rasterise only `window` of a text layer's raster at `scale`, calling
+/// `put(x, y, straight_rgba)` once per pixel with window-relative (x, y).
+/// Every pixel equals the same pixel of [`render_text_layer`]'s full image:
+/// layout is done for the whole box, only rasterisation is windowed. Memory is
+/// one band of the window, never the whole box.
+pub fn rasterize_text(
+    layer: &Layer,
+    scale: f32,
+    window: TextWindow,
+    fonts: &FontSet,
+    mut put: impl FnMut(u32, u32, [u8; 4]),
+) -> Result<()> {
     let LayerKind::Text { text, font, font_size, line_height, color, align } = &layer.kind else {
         return Err(Error::Render(format!("layer {} is not a text layer", layer.id)));
     };
-    if !(scale.is_finite() && scale > 0.0) {
-        return Err(Error::Render(format!("text scale {scale} must be positive")));
+    check_scale(scale)?;
+    let (out_w, out_h) = text_raster_size(layer, scale);
+    if window.w == 0
+        || window.h == 0
+        || window.x as u64 + window.w as u64 > out_w as u64
+        || window.y as u64 + window.h as u64 > out_h as u64
+    {
+        return Err(Error::Render(format!(
+            "layer {}: text window {window:?} is outside its {out_w}x{out_h} raster",
+            layer.id
+        )));
     }
-    let box_w = layer.transform.width.abs() as f32;
-    let box_h = layer.transform.height.abs() as f32;
-    let out_w = (box_w * scale).ceil().max(1.0) as u32;
-    let out_h = (box_h * scale).ceil().max(1.0) as u32;
     if !(font_size.is_finite() && *font_size > 0.0 && line_height.is_finite() && *line_height > 0.0) {
         return Err(Error::Render(format!("layer {}: fontSize and lineHeight must be positive", layer.id)));
     }
+    let box_w = layer.transform.width.abs() as f32;
+    let box_h = layer.transform.height.abs() as f32;
 
     let mut guard = fonts.inner.lock().unwrap_or_else(|p| p.into_inner());
     let Shaper { fonts: font_system, glyphs } = &mut *guard;
@@ -106,62 +168,92 @@ pub fn render_text_layer(layer: &Layer, scale: f32, fonts: &FontSet) -> Result<i
 
     // Premultiplied coverage accumulated in f32, so overlapping glyph boxes
     // composite exactly and the straight colour comes back unchanged.
-    let mut acc = vec![[0f32; 4]; (out_w * out_h) as usize];
     let base = [color.r as f32 / 255.0, color.g as f32 / 255.0, color.b as f32 / 255.0, color.a as f32 / 255.0];
-    for run in buffer.layout_runs() {
-        let line_y = (run.line_y * scale).round() as i32;
-        for glyph in run.glyphs.iter() {
-            let physical = glyph.physical((0.0, 0.0), scale);
-            let Some(image) = glyphs.get_image(font_system, physical.cache_key) else { continue };
-            let x0 = physical.x + image.placement.left;
-            let y0 = line_y + physical.y - image.placement.top;
-            let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
-            for gy in 0..gh {
-                let y = y0 + gy;
-                if y < 0 || y >= out_h as i32 {
-                    continue;
-                }
-                for gx in 0..gw {
-                    let x = x0 + gx;
-                    if x < 0 || x >= out_w as i32 {
+    let band_cap = BAND_ROWS.min(window.h);
+    let mut acc = vec![[0f32; 4]; (window.w * band_cap) as usize];
+    let mut band_top = 0;
+    while band_top < window.h {
+        let band_h = BAND_ROWS.min(window.h - band_top);
+        let band = &mut acc[..(window.w * band_h) as usize];
+        band.fill([0.0; 4]);
+        // Raster coordinates of this band's top-left pixel.
+        let (ox, oy) = (window.x as i32, (window.y + band_top) as i32);
+        for run in buffer.layout_runs() {
+            let line_y = (run.line_y * scale).round() as i32;
+            for glyph in run.glyphs.iter() {
+                let physical = glyph.physical((0.0, 0.0), scale);
+                let Some(image) = glyphs.get_image(font_system, physical.cache_key) else { continue };
+                let x0 = physical.x + image.placement.left;
+                let y0 = line_y + physical.y - image.placement.top;
+                let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
+                for gy in 0..gh {
+                    // Clip to the box (as the full render does), then to the band.
+                    let y = y0 + gy;
+                    if y < 0 || y >= out_h as i32 {
                         continue;
                     }
-                    let i = (gy * gw + gx) as usize;
-                    let src = match image.content {
-                        SwashContent::Mask => {
-                            let a = base[3] * image.data[i] as f32 / 255.0;
-                            [base[0] * a, base[1] * a, base[2] * a, a]
+                    let by = y - oy;
+                    if by < 0 || by >= band_h as i32 {
+                        continue;
+                    }
+                    for gx in 0..gw {
+                        let x = x0 + gx;
+                        if x < 0 || x >= out_w as i32 {
+                            continue;
                         }
-                        SwashContent::Color => {
-                            let p = &image.data[i * 4..i * 4 + 4];
-                            let a = p[3] as f32 / 255.0 * base[3];
-                            [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
+                        let bx = x - ox;
+                        if bx < 0 || bx >= window.w as i32 {
+                            continue;
                         }
-                        // Only requested by subpixel rendering, which we never ask for.
-                        SwashContent::SubpixelMask => continue,
-                    };
-                    let dst = &mut acc[(y as u32 * out_w + x as u32) as usize];
-                    let inv = 1.0 - src[3];
-                    for c in 0..4 {
-                        dst[c] = src[c] + dst[c] * inv;
+                        let i = (gy * gw + gx) as usize;
+                        let src = match image.content {
+                            SwashContent::Mask => {
+                                let a = base[3] * image.data[i] as f32 / 255.0;
+                                [base[0] * a, base[1] * a, base[2] * a, a]
+                            }
+                            SwashContent::Color => {
+                                let p = &image.data[i * 4..i * 4 + 4];
+                                let a = p[3] as f32 / 255.0 * base[3];
+                                [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
+                            }
+                            // Only requested by subpixel rendering, which we never ask for.
+                            SwashContent::SubpixelMask => continue,
+                        };
+                        let dst = &mut band[(by as u32 * window.w + bx as u32) as usize];
+                        let inv = 1.0 - src[3];
+                        for c in 0..4 {
+                            dst[c] = src[c] + dst[c] * inv;
+                        }
                     }
                 }
             }
         }
-    }
 
-    // Transparent pixels keep the text colour so non-premultiplying resamplers
-    // do not fringe dark.
-    let mut out = image::RgbaImage::new(out_w, out_h);
-    for (px, p) in out.pixels_mut().zip(acc.iter()) {
-        let a = p[3];
-        *px = if a <= 0.0 {
-            image::Rgba([color.r, color.g, color.b, 0])
-        } else {
-            image::Rgba([to_u8(p[0] / a), to_u8(p[1] / a), to_u8(p[2] / a), to_u8(a)])
-        };
+        // Transparent pixels keep the text colour so non-premultiplying
+        // resamplers do not fringe dark.
+        for row in 0..band_h {
+            for col in 0..window.w {
+                let p = band[(row * window.w + col) as usize];
+                let a = p[3];
+                let px = if a <= 0.0 {
+                    [color.r, color.g, color.b, 0]
+                } else {
+                    [to_u8(p[0] / a), to_u8(p[1] / a), to_u8(p[2] / a), to_u8(a)]
+                };
+                put(col, band_top + row, px);
+            }
+        }
+        band_top += band_h;
     }
-    Ok(out)
+    Ok(())
+}
+
+fn check_scale(scale: f32) -> Result<()> {
+    if scale.is_finite() && scale > 0.0 {
+        Ok(())
+    } else {
+        Err(Error::Render(format!("text scale {scale} must be positive")))
+    }
 }
 
 fn to_u8(v: f32) -> u8 {
@@ -260,5 +352,58 @@ mod tests {
         let mut layer = text_layer("x", 10.0, 10.0, TextAlign::Left);
         layer.kind = LayerKind::Shape { shape: crate::model::ShapeKind::Rect, fill: Rgba8::BLACK };
         assert!(render_text_layer(&layer, 1.0, &FontSet::bundled()).is_err());
+    }
+
+    /// The export path renders a window; it must be the same pixels as the
+    /// full image, including windows that cut through glyphs and span bands.
+    #[test]
+    fn window_matches_crop_of_full_render() {
+        let fonts = FontSet::bundled();
+        let layer = text_layer("Seamless across slides, wrapped twice over", 330.0, 260.0, TextAlign::Center);
+        for scale in [1.0f32, 0.61] {
+            let full = render_text_layer(&layer, scale, &fonts).unwrap();
+            let (w, h) = full.dimensions();
+            for win in [
+                TextWindow { x: 0, y: 0, w, h },
+                TextWindow { x: 17, y: 9, w: w - 40, h: h - 23 },
+                TextWindow { x: w / 2, y: 70, w: w / 2 - 1, h: 3 },
+                TextWindow { x: 1, y: 1, w: 1, h: h - 2 },
+            ] {
+                let mut mismatches = 0;
+                rasterize_text(&layer, scale, win, &fonts, |x, y, px| {
+                    if full.get_pixel(win.x + x, win.y + y).0 != px {
+                        mismatches += 1;
+                    }
+                })
+                .unwrap();
+                assert_eq!(mismatches, 0, "scale {scale} window {win:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn huge_full_render_is_refused_but_a_window_of_it_is_fine() {
+        let fonts = FontSet::bundled();
+        // 10x the spike's 972x240 preset: 9720x2400 = 23 MP, plus 2x that.
+        let layer = text_layer("Seamless", 19_440.0, 4_800.0, TextAlign::Center);
+        let err = render_text_layer(&layer, 1.0, &fonts).unwrap_err().to_string();
+        assert!(err.contains("too large"), "{err}");
+        let mut n = 0u64;
+        rasterize_text(&layer, 1.0, TextWindow { x: 9_000, y: 2_000, w: 1_080, h: 300 }, &fonts, |_, _, _| n += 1)
+            .unwrap();
+        assert_eq!(n, 1_080 * 300);
+    }
+
+    #[test]
+    fn window_outside_the_raster_is_an_error() {
+        let fonts = FontSet::bundled();
+        let layer = text_layer("x", 100.0, 50.0, TextAlign::Left);
+        for win in [
+            TextWindow { x: 0, y: 0, w: 101, h: 50 },
+            TextWindow { x: 90, y: 0, w: 11, h: 1 },
+            TextWindow { x: 0, y: 0, w: 0, h: 1 },
+        ] {
+            assert!(rasterize_text(&layer, 1.0, win, &fonts, |_, _, _| {}).is_err(), "{win:?}");
+        }
     }
 }

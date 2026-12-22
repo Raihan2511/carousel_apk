@@ -3,7 +3,7 @@
 Read this first. It covers what we're building and why, how far we've got, what's left, how the app is
 put together, and how we work. Each section links to the detailed document.
 
-*Last updated 2026-12-21 · repo `Raihan2511/carousel_apk` · branch `main`*
+*Last updated 2026-12-22 · repo `Raihan2511/carousel_apk` · branch `main`*
 
 ---
 
@@ -34,7 +34,7 @@ someone swipes through the post. Later it also exports TikTok photo posts and a 
 ```mermaid
 flowchart LR
     P0["Phase 0<br/>Feasibility<br/>✅ emulator<br/>✅ phone speed"]:::now
-    P1["Phase 1<br/>Editor MVP"]:::todo
+    P1["Phase 1<br/>Editor MVP<br/>🔨 Slice A built"]:::now
     P2["Phase 2<br/>Collage kit"]:::todo
     P3["Phase 3<br/>Templates +<br/>Seam Safe"]:::todo
     P4["Phase 4<br/>Every format<br/>(TikTok, Reel)"]:::todo
@@ -51,7 +51,7 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 | Phase | Status | Gate to move on |
 |---|---|---|
 | 0 · Feasibility | ✅ all 13 pass on the emulator; **speed, memory and smoothness pass on a real phone** (realme P4 Pro, Android 16). Open: Instagram composer order and the 3:4 crop check | Owner confirms the two Instagram checks |
-| 1 · Editor MVP | Not started (blocked by Phase 0) | §5 acceptance list |
+| 1 · Editor MVP | **Slice A built, not yet committed or run on the phone** ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): dark Projects / Editor / Export done screens, undo/redo, snapping, project thumbnails, quality report. All free checks and the T3 parity test pass on the Mac. Slice B next: text tool, layers sheet, Seam Safe v1, Instagram preview | §5 acceptance list |
 | 2 · Collage kit | Not started | Its checklist in §4 |
 | 3 · Templates + Smart | Not started | Its checklist in §4 |
 | 4 · Every format | Not started | Reel spike limits in §4 |
@@ -69,7 +69,9 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 | 2026-12-21 | Clean reinstall of the pushed code, full flow re-tested on the emulator: all pass | (this doc) |
 | 2026-12-21 | Code review: 5 bugs + 2 test-tool problems fixed, each with a test, all re-checked on the emulator | (this doc) |
 | 2026-12-21 | **Phase 0 on a real phone** (realme P4 Pro 5G, Android 16): every speed and memory limit passes; Share now opens the system sheet (any app) | (this doc) |
-| next | Owner checks the Instagram composer and 3:4 crop; Phase 1 planning | — |
+| 2026-12-22 | Phase 1 Slice A planned and approved ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)) | — |
+| 2026-12-22 | Phase 1 Slice A built (uncommitted): Projects, Editor and Export done screens, undo, snapping; free checks and parity green on the Mac | (uncommitted) |
+| next | Slice A on the emulator and the phone, then commit; owner checks the Instagram composer and 3:4 crop; Slice B | — |
 
 ---
 
@@ -102,17 +104,19 @@ Each phase ends with a **working APK on the phone**, all tests green, and a push
 
 ### Phase 1 · Editor MVP: "a real app you can use"
 The full spec is in §5 below.
-- [ ] Projects screen (list, new, open, duplicate, delete)
-- [ ] Slide editor: zoom into one slide, swipe between slides, whole-panorama overview
-- [ ] Move / resize / rotate with handles; snapping to seams, centres, edges
-- [ ] Layers list (reorder, lock, hide, delete, duplicate)
-- [ ] Undo / redo
-- [ ] Text tool: your own words, font, weight, size, colour, alignment
-- [ ] Choose size (3:4 default, 4:5, 1:1) and 2–20 slides
-- [ ] Instagram-style swipe preview
-- [ ] Seam Safe v1: warns when text sits on a cut
-- [ ] Export quality report
-- [ ] Clean mobile design (replaces the Phase 0 test screen)
+Slice A is built but not yet tried on the phone, so nothing below is ticked yet. 🔨 = built in Slice A,
+waiting for the phone run; B = Slice B.
+- [ ] 🔨 Projects screen (list, new, open, duplicate, rename, delete with undo)
+- [ ] 🔨 Slide editor: zoom into one slide, swipe between slides, whole-panorama overview
+- [ ] 🔨 Move / resize / rotate with handles; snapping to seams, centres, edges
+- [ ] B · Layers list (reorder, lock, hide, delete, duplicate). Slice A has delete, duplicate and forward/backward on the selected layer
+- [ ] 🔨 Undo / redo
+- [ ] B · Text tool: your own words, font, weight, size, colour, alignment
+- [ ] 🔨 Choose size (3:4 default, 4:5, 1:1) and 2–20 slides
+- [ ] B · Instagram-style swipe preview
+- [ ] B · Seam Safe v1: warns when text sits on a cut
+- [ ] 🔨 Export quality report
+- [ ] 🔨 Clean mobile design (replaces the Phase 0 test screen): dark Projects, Editor and Export done in Slice A; text, layers and preview sheets in B
 
 ### Phase 2 · Collage kit (your first pick after the editor)
 - [ ] Grid layouts inside a slide and across slides (2, 3, 4-up, mosaic)
@@ -182,9 +186,9 @@ flowchart LR
 | Default size | 3:4 (1080×1440), unless the Phase 0 phone check shows Instagram crops it; then 4:5. |
 
 ### Fix the Phase 0 known gaps
-- PNG proxies for photos with transparency (preview currently flattens to white)
-- Text weight field in the model (Bold is bundled but can't be selected)
-- Check that the background is opaque when a project is loaded
+- PNG proxies for photos with transparency (preview currently flattens to white). Cut from Slice A (its first cut item); still open
+- Text weight field in the model (Bold is bundled but can't be selected). Slice B (one v1→v2 migration)
+- Check that the background is opaque when a project is loaded. Done in Slice A: `save_project` refuses a translucent background, an older file is repaired when read
 
 ### Acceptance (Phase 1 is done when)
 1. Every item in the Phase 1 checklist works on the phone.
@@ -324,6 +328,7 @@ flowchart LR
 | [docs/PLAN.md](PLAN.md) | Full technical plan: architecture, image pipeline, storage, Android, tests, Phase 0 limits, phases |
 | [docs/PHASE0_RESULTS.md](PHASE0_RESULTS.md) | Measured Phase 0 results, problems fixed, known gaps, how to reproduce |
 | [docs/IPC.md](IPC.md) | The contract between the UI and the Rust side (every command) |
+| [docs/PHASE1_SLICE_A.md](PHASE1_SLICE_A.md) | Phase 1 Slice A: decisions, contracts, lanes and how it is verified |
 | [docs/PHASE0_CODE_REVIEW.md](PHASE0_CODE_REVIEW.md) | Independent review of the Phase 0 code; all findings fixed (see PHASE0_RESULTS) |
 | [docs/RESEARCH.md](RESEARCH.md) | Market, platform rules, engagement data, user complaints, with sources |
 | [README.md](../README.md) | One-paragraph summary for visitors |
@@ -344,4 +349,4 @@ Things the plan promised that aren't done yet. They aren't hidden; each one is s
 | Refresh the local `CLAUDE.md` with real commands (`/port-setup`) | PLAN §10 | Before Phase 1 |
 | Known gaps: PNG transparency in preview, text weight, opaque-background check, worst-case export time | PHASE0_RESULTS | Phase 1 |
 | Reopening a big project re-hashes every original photo (`proxy_info`): measure on the phone first | PHASE0_CODE_REVIEW | Phone run, then Phase 1 if slow |
-| Friendly import error text (shows the picker's copy name today) | PHASE0_RESULTS | Phase 1 UI |
+| Friendly import error text (shows the picker's copy name today) | PHASE0_RESULTS | Done in Slice A ("2 of 5 photos couldn't be added"; other failures in plain words, raw text in the log only). The autosave and preview errors still include the core's text |

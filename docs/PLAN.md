@@ -218,6 +218,11 @@ Revised on 2026-12-20 after the market research in [RESEARCH.md](RESEARCH.md).
 | 4 · Every format | TikTok 9:16 export (up to 35); **Panorama Reel** MP4 (H.264 1080×1920 30 fps, 5–30 s, eased pan, optional audio from the user's own files) via MediaCodec. Spike first: a 15 s reel in ≤ 60 s and ≤ 350 MB on the phone | `builder`, `harness-runner` |
 | 5 · Release | Onboarding, icon, Play listing ("100% free · offline · no account · no watermark"), release signing (key outside the repo), macOS build | `setup-runner`, `scribe`, `committer` |
 
+Phase 1 is built in two slices. **Slice A** ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): Projects screen,
+slide editor with overview strip, undo/redo, move snapping, export quality report and the dark design.
+Built 2026-12-22, not yet committed or run on the phone. **Slice B**: text tool with weight, layers sheet,
+Seam Safe v1 and the Instagram swipe preview.
+
 **Left out on purpose:** cloud sync, accounts, stock photo or music libraries (licensing, and they need
 the network), generative AI, and the 3×3 square "puzzle feed", which broke when Instagram's grid went tall.
 

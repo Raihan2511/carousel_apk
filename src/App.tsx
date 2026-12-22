@@ -1,158 +1,104 @@
-// Phase 0 spike screen: import, a drag-and-pinch canvas, export, gallery, share,
-// with the numbers P0-3/5/6/7 need shown on screen.
+// The app shell: one screen at a time (Projects → Editor → Export done, plan
+// D3), the start-up reopen, and the notices of the screens that have none of
+// their own (the editor shows its busy overlay, error line and banner itself).
+// Developer numbers sit on top of any screen when dev mode is on.
 
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-import * as actions from "./editor/actions";
+import { installHardwareBack, installNav, useNav } from "./app/nav";
+import * as session from "./app/session";
+import { DevPanel } from "./dev/DevPanel";
+import { useDevMode } from "./dev/devMode";
 import { startAutosave } from "./editor/autosave";
-import { Canvas } from "./editor/Canvas";
-import { FpsMeter } from "./editor/FpsMeter";
+import { EditorScreen } from "./editor/EditorScreen";
 import { PreviewSources } from "./editor/previewSources";
 import { useEditor } from "./editor/store";
+import { installStaleExportGuard } from "./export/actions";
+import { ExportDoneScreen } from "./export/ExportDoneScreen";
+import { commitPendingDelete, installPendingDeletes } from "./projects/projects";
+import { ProjectsScreen } from "./projects/ProjectsScreen";
+import "./ui/ui.css";
 import "./App.css";
 
-const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+/** A banner ("Restored your last edit") goes by itself; errors stay until tapped. */
+const BANNER_MS = 6000;
 
-function TopBar({ sources }: { sources: PreviewSources }) {
-  const busy = useEditor((s) => s.busy);
-  const hasExport = useEditor((s) => (s.exportResult?.files.length ?? 0) > 0);
-  // One gallery copy per export: saving the same files again would duplicate them.
-  const saved = useEditor((s) => s.galleryUris !== null);
-  return (
-    <header className="topbar">
-      <button disabled={!!busy} onClick={() => void actions.newProject(3)}>
-        New 4:5 ×3
-      </button>
-      <button disabled={!!busy} onClick={() => void actions.newProject(10)}>
-        ×10
-      </button>
-      <button disabled={!!busy} onClick={() => void actions.newProject(3, "portrait3x4")}>
-        New 3:4 ×3
-      </button>
-      <button disabled={!!busy} onClick={() => void actions.importPhotos(sources)}>
-        Import photos
-      </button>
-      <button disabled={!!busy} onClick={() => actions.stress(sources)}>
-        Stress ×15
-      </button>
-      <button disabled={!!busy} onClick={() => actions.addText()}>
-        + Text
-      </button>
-      <button disabled={!!busy} onClick={() => void actions.exportNow()}>
-        Export
-      </button>
-      <button disabled={!!busy || !hasExport || saved} onClick={() => void actions.saveToGallery()}>
-        {saved ? "Saved ✓" : "Save to gallery"}
-      </button>
-      <button disabled={!!busy || !hasExport} onClick={() => void actions.share()}>
-        Share
-      </button>
-    </header>
-  );
-}
-
-function Banners() {
+function Notices() {
   const { banner, error, busy, patch } = useEditor(
     useShallow((s) => ({ banner: s.banner, error: s.error, busy: s.busy, patch: s.patch })),
   );
+  useEffect(() => {
+    if (!banner) return;
+    const id = setTimeout(() => patch({ banner: null }), BANNER_MS);
+    return () => clearTimeout(id);
+  }, [banner, patch]);
   return (
-    <>
-      {busy && <div className="note busy">{busy}</div>}
+    <div className="notices">
+      {busy && (
+        <div className="notice busy" role="status">
+          {busy}
+        </div>
+      )}
       {banner && (
-        <div className="note banner" onClick={() => patch({ banner: null })}>
+        <div className="notice banner" role="status" onClick={() => patch({ banner: null })}>
           {banner} <span className="dismiss">✕</span>
         </div>
       )}
       {error && (
-        <div className="note error" onClick={() => patch({ error: null })}>
+        <div className="notice error" role="alert" onClick={() => patch({ error: null })}>
           {error} <span className="dismiss">✕</span>
         </div>
       )}
-    </>
-  );
-}
-
-function Stats({ sources }: { sources: PreviewSources }) {
-  // Not the project itself: that changes every frame of a drag.
-  const s = useEditor(
-    useShallow((st) => ({
-      layerCount: st.project?.layers.length ?? 0,
-      lastSaveMs: st.lastSaveMs,
-      device: st.device,
-      exportResult: st.exportResult,
-      galleryUris: st.galleryUris,
-      importLog: st.importLog,
-      importBatchMs: st.importBatchMs,
-    })),
-  );
-  // Preview memory is outside React state; refresh it a few times a second.
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 500);
-    return () => clearInterval(id);
-  }, []);
-  const decode = s.importLog.map((a) => a.decodeMs).sort((a, b) => a - b);
-  const median = decode.length ? decode[Math.floor(decode.length / 2)] : 0;
-  const r = s.exportResult;
-  return (
-    <section className="stats">
-      <div>
-        Layers {s.layerCount} · preview {mb(sources.usedBytes)} (peak {mb(sources.peakBytes)}) /{" "}
-        {mb(sources.budgetBytes)}
-        {s.lastSaveMs !== null && <> · last save {s.lastSaveMs} ms</>}
-      </div>
-      {s.device && (
-        <div>
-          {s.device.model} · {s.device.platform} {s.device.osVersion} · {s.device.totalRamMb} MB RAM
-        </div>
-      )}
-      {r && (
-        <div className="export">
-          <b>Export</b> {r.files.length} slides in {r.totalMs} ms · per slide [{r.perSlideMs.join(", ")}] ms · decode cache
-          peak {mb(r.cachePeakBytes)} / {mb(r.cacheBudgetBytes)}
-          {s.galleryUris && <> · saved {s.galleryUris.length} to gallery</>}
-        </div>
-      )}
-      {s.importLog.length > 0 && (
-        <details open>
-          <summary>
-            Imported {s.importLog.length} · median decode {median} ms
-            {s.importBatchMs !== null && <> · last batch {s.importBatchMs} ms</>}
-          </summary>
-          <ol className="import-log">
-            {s.importLog.map((a, i) => (
-              <li key={`${a.asset}-${i}`}>
-                {a.format} {a.width}×{a.height} · decode {a.decodeMs} ms · total {a.totalMs} ms
-                {a.deduplicated && " · dedup"}
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
-    </section>
+    </div>
   );
 }
 
 export default function App() {
   const [sources] = useState(() => new PreviewSources());
+  const [ready, setReady] = useState(false);
+  const screen = useNav((s) => s.screen);
+  const devMode = useDevMode((s) => s.on);
 
   useEffect(() => {
     sources.onError = (message) => useEditor.getState().patch({ error: message });
-    const stop = startAutosave();
-    void actions.startup(sources);
-    return stop;
+    const stops = [
+      installNav({ name: "projects" }),
+      // Back on Projects leaves the app: finish a delete waiting for Undo first.
+      installHardwareBack(async () => {
+        await commitPendingDelete().catch(() => undefined);
+        const { exit } = await import("@tauri-apps/api/app");
+        await exit(0);
+      }),
+      session.installLeaveGuard(),
+      startAutosave(),
+      installPendingDeletes(),
+      installStaleExportGuard(),
+    ];
+    let live = true;
+    // Startup may move to the editor; until then nothing is drawn, so
+    // Projects does not flash (or list a project about to be reopened).
+    void session.startup(sources).then(() => {
+      if (live) setReady(true);
+    });
+    return () => {
+      live = false;
+      for (const stop of stops) stop();
+    };
   }, [sources]);
 
+  let body;
+  if (!ready) body = <main className="screen splash" aria-busy="true" />;
+  else if (screen.name === "editor") body = <EditorScreen sources={sources} />;
+  else if (screen.name === "export") body = <ExportDoneScreen />;
+  else body = <ProjectsScreen sources={sources} />;
+
   return (
-    <main className="app">
-      <TopBar sources={sources} />
-      <Banners />
-      <div className="stage-wrap">
-        <Canvas sources={sources} />
-        <FpsMeter />
-      </div>
-      <Stats sources={sources} />
-    </main>
+    <>
+      {body}
+      {/* One owner per message: the editor shows its own (EditorScreen). */}
+      {(!ready || screen.name !== "editor") && <Notices />}
+      {devMode && <DevPanel sources={sources} />}
+    </>
   );
 }

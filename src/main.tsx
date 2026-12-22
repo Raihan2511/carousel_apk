@@ -16,5 +16,9 @@ initGeometry()
     ),
   )
   .catch((e: unknown) => {
-    root.render(<pre style={{ padding: 16, whiteSpace: "pre-wrap" }}>Could not load the geometry engine: {String(e)}</pre>);
+    root.render(
+      <pre style={{ padding: 16, whiteSpace: "pre-wrap", color: "#f2f3f5" }}>
+        Could not load the geometry engine: {String(e)}
+      </pre>,
+    );
   });

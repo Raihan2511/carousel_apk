@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "portrait3x4",
+  "name": "3:4 across seams",
+  "aspect": "portrait3x4",
+  "slideCount": 3,
+  "background": {
+    "r": 235,
+    "g": 245,
+    "b": 240,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "marker-seam-1",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 720.0,
+        "width": 800.0,
+        "height": 600.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null
+    },
+    {
+      "id": "gradient-snapped",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 2480.0,
+        "cy": 1280.0,
+        "width": 640.0,
+        "height": 320.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null
+    },
+    {
+      "id": "checker-rot15-low",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 1300.0,
+        "width": 420.0,
+        "height": 420.0,
+        "rotationDeg": 15.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 
 import init, * as wasm from "../wasm/pkg/carousel_wasm.js";
 
-import type { Aspect, CropRect, Mask, Matrix, PathCmd, Project, Rect, Transform } from "./types";
+import type { Aspect, CropRect, Mask, Matrix, PathCmd, Project, Rect, SnapResult, Transform } from "./types";
 
 let ready: Promise<void> | null = null;
 
@@ -63,3 +63,13 @@ export function worldToLocal(t: Transform, x: number, y: number): [number, numbe
   const p = wasm.world_to_local(JSON.stringify(t), x, y);
   return p.length === 2 ? [p[0], p[1]] : null;
 }
+
+/**
+ * Move snapping (D5). Add `dx, dy` to the layer's centre; draw `guides`.
+ * `threshold` is in world px (8 screen px → `8 / view.scale`).
+ */
+export const snapMove = (aspect: Aspect, slideCount: number, t: Transform, threshold: number): SnapResult =>
+  JSON.parse(wasm.snap_move(aspect, slideCount, JSON.stringify(t), threshold)) as SnapResult;
+
+/** `deg` snapped to the nearest k·90° within `thresholdDeg`, else unchanged. */
+export const snapRotation = (deg: number, thresholdDeg: number): number => wasm.snap_rotation_deg(deg, thresholdDeg);

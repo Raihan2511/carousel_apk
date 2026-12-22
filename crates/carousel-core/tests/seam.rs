@@ -25,7 +25,7 @@ use carousel_core::text::FontSet;
 use carousel_core::{Error, Result};
 
 /// Fixtures with committed expected renders.
-const EXPECTED: &[&str] = &["transforms", "crop", "masks", "text"];
+const EXPECTED: &[&str] = &["transforms", "crop", "masks", "text", "portrait3x4"];
 
 /// PNG is lossless, so this only absorbs cross-architecture float rounding.
 const EXPECTED_TOLERANCE: u8 = 1;

@@ -5,8 +5,8 @@
 //! ```
 //!
 //! Writes `images/<assetId>.png` (assetId = BLAKE3 hex of the PNG bytes, like
-//! a real import) and `projects/<name>.json` (3-slide Portrait4x5), so the
-//! asset ids in the JSON always match the files. Default dir:
+//! a real import) and `projects/<name>.json` (3 slides, Portrait4x5 unless the
+//! name says otherwise), so the asset ids in the JSON always match the files. Default dir:
 //! `crates/carousel-core/tests/fixtures`. Re-running is idempotent.
 
 use std::fs;
@@ -35,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         crop(&gradient, &marker),
         masks(&checker, &gradient, &marker),
         text(),
+        portrait_3x4(&checker, &gradient, &marker),
     ] {
         let path = dir.join("projects").join(format!("{}.json", project.id));
         fs::write(&path, serde_json::to_string_pretty(&project)? + "\n")?;
@@ -211,6 +212,32 @@ fn masks(checker: &Asset, gradient: &Asset, marker: &Asset) -> Project {
     glow.opacity = 0.6;
     glow.blend = BlendMode::Screen;
     project("masks", "Masks across seams", rgb(20, 24, 32), vec![rounded, ellipse, tilted, triangle, glow])
+}
+
+/// 3:4 (world 3240×1440): images across both seams, one snapped flush to a
+/// seam and the bottom edge, and one reaching below 4:5's 1350 px height.
+fn portrait_3x4(checker: &Asset, gradient: &Asset, marker: &Asset) -> Project {
+    let mut p = project(
+        "portrait3x4",
+        "3:4 across seams",
+        rgb(235, 245, 240),
+        vec![
+            layer("marker-seam-1", image(marker, CropRect::FULL), tf(1080.0, 720.0, 800.0, 600.0, 0.0, false, false)),
+            // Left edge on seam 2 and bottom edge on the canvas edge, where snapping puts it.
+            layer(
+                "gradient-snapped",
+                image(gradient, CropRect::FULL),
+                tf(2160.0 + 320.0, 1440.0 - 160.0, 640.0, 320.0, 0.0, false, false),
+            ),
+            layer(
+                "checker-rot15-low",
+                image(checker, CropRect::FULL),
+                tf(2160.0, 1300.0, 420.0, 420.0, 15.0, false, false),
+            ),
+        ],
+    );
+    p.aspect = Aspect::Portrait3x4;
+    p
 }
 
 /// Multi-line text straddling seams, over and under shapes.

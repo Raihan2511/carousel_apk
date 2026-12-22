@@ -120,6 +120,26 @@ pub fn world_to_local(transform_json: &str, x: f64, y: f64) -> Result<Vec<f64>, 
         .unwrap_or_default())
 }
 
+/// Move snapping as JSON `SnapResult` `{dx, dy, guides: [{axis, pos, kind}]}`;
+/// `threshold` is in world pixels.
+#[wasm_bindgen]
+pub fn snap_move(
+    aspect: &str,
+    slide_count: u32,
+    transform_json: &str,
+    threshold: f64,
+) -> Result<String, JsError> {
+    let aspect = parse_aspect(aspect).map_err(js)?;
+    let t: Transform = parse("transform", transform_json).map_err(js)?;
+    to_json(&geometry::snap_move(aspect, slide_count, &t, threshold)).map_err(js)
+}
+
+/// `deg` snapped to the nearest k·90° within `threshold` degrees, else unchanged.
+#[wasm_bindgen]
+pub fn snap_rotation_deg(deg: f64, threshold: f64) -> f64 {
+    geometry::snap_rotation_deg(deg, threshold)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +187,31 @@ mod tests {
             "{json}"
         );
         assert!(json.ends_with(r#"{"op":"close"}]"#), "{json}");
+    }
+
+    #[test]
+    fn snapping_round_trips_in_the_ts_json_shape() {
+        // Left edge 1084 is 4 from seam 1080; middle 720 is 3:4's slide centre.
+        let t = r#"{"cx":1184,"cy":720,"width":200,"height":100,"rotationDeg":0,"flipX":false,"flipY":false}"#;
+        let json = snap_move("portrait3x4", 3, t, 8.0).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({
+                "dx": -4.0,
+                "dy": 0.0,
+                "guides": [
+                    {"axis": "x", "pos": 1080.0, "kind": "seam"},
+                    {"axis": "y", "pos": 720.0, "kind": "slideCentre"},
+                ],
+            })
+        );
+        // Left edge 1 px inside the canvas.
+        let t = r#"{"cx":101,"cy":500,"width":200,"height":100,"rotationDeg":0,"flipX":false,"flipY":false}"#;
+        let json = snap_move("square", 2, t, 8.0).unwrap();
+        let edge = r#"{"dx":-1.0,"dy":0.0,"guides":[{"axis":"x","pos":0.0,"kind":"canvasEdge"}]}"#;
+        assert_eq!(json, edge);
+        assert_eq!(snap_rotation_deg(88.0, 4.0), 90.0);
+        assert_eq!(snap_rotation_deg(80.0, 4.0), 80.0);
     }
 }

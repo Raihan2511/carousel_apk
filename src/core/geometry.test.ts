@@ -12,12 +12,14 @@ import {
   layerLocalToWorld,
   layersOnSlide,
   maskPath,
+  snapMove,
+  snapRotation,
   worldSize,
   worldToLocal,
   worldToSlide,
 } from "./geometry";
 import sample from "./sample-project.json";
-import type { Project, Transform } from "./types";
+import type { Aspect, Project, Transform } from "./types";
 
 const t = (cx: number, cy: number, width: number, height: number, rotationDeg = 0): Transform => ({
   cx,
@@ -69,5 +71,39 @@ describe("geometry via wasm", () => {
     expect(rect[0]).toEqual({ op: "moveTo", x: 0, y: 0 });
     expect(rect[rect.length - 1]).toEqual({ op: "close" });
     expect(maskPath({ type: "ellipse" }, 10, 10).filter((c) => c.op === "cubicTo")).toHaveLength(4);
+  });
+
+  it("move snapping comes back in the core's SnapResult shape", () => {
+    // 4:5 × 3: left edge 1088 is 8 from seam 1080 (inclusive); 1088.5 is out of reach.
+    expect(snapMove("portrait4x5", 3, t(1188, 400, 200, 100), 8)).toEqual({
+      dx: -8,
+      dy: 0,
+      guides: [{ axis: "x", pos: 1080, kind: "seam" }],
+    });
+    expect(snapMove("portrait4x5", 3, t(1188.5, 400, 200, 100), 8)).toEqual({ dx: 0, dy: 0, guides: [] });
+    // 3:4 is 1440 tall: centre snaps to slide centre (1620, 720).
+    expect(snapMove("portrait3x4", 3, t(1625, 717, 300, 100), 8)).toEqual({
+      dx: -5,
+      dy: 3,
+      guides: [
+        { axis: "x", pos: 1620, kind: "slideCentre" },
+        { axis: "y", pos: 720, kind: "slideCentre" },
+      ],
+    });
+    // Rotated: snaps by the axis-aligned bounds (half-width 100·√2).
+    const r = snapMove("portrait4x5", 3, t(1080 + 100 * Math.SQRT2 + 3, 400, 200, 200, 45), 8);
+    expect(r.dx).toBeCloseTo(-3, 9);
+    expect(r.guides).toEqual([{ axis: "x", pos: 1080, kind: "seam" }]);
+  });
+
+  it("move snapping rejects an unknown aspect", () => {
+    expect(() => snapMove("landscape" as Aspect, 3, t(0, 0, 10, 10), 8)).toThrow(/aspect/);
+  });
+
+  it("rotation snaps to quarter turns within the threshold", () => {
+    expect(snapRotation(88, 4)).toBe(90);
+    expect(snapRotation(80, 4)).toBe(80);
+    expect(snapRotation(358, 4)).toBe(360);
+    expect(Object.is(snapRotation(-2, 4), 0)).toBe(true);
   });
 });

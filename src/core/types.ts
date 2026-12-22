@@ -124,6 +124,25 @@ export type PathCmd =
   | { op: "cubicTo"; x1: number; y1: number; x2: number; y2: number; x: number; y: number }
   | { op: "close" };
 
+/** `"x"`: a vertical guide at `x = pos`; `"y"`: a horizontal one at `y = pos`. */
+export type SnapAxis = "x" | "y";
+export type SnapKind = "seam" | "slideCentre" | "canvasEdge";
+
+export interface SnapGuide {
+  axis: SnapAxis;
+  /** World px. */
+  pos: number;
+  kind: SnapKind;
+}
+
+/** `snap_move`: add `dx, dy` (world px) to the layer's centre; draw `guides`. */
+export interface SnapResult {
+  dx: number;
+  dy: number;
+  /** Every target hit at the chosen offset (empty: no snap). */
+  guides: SnapGuide[];
+}
+
 // ---- import.rs --------------------------------------------------------------
 
 export type SourceFormat = "jpeg" | "png" | "webp" | "heif";

@@ -1,9 +1,16 @@
-// Editor state for the Phase 0 spike. Edits bump `editSeq`, which is what the
-// autosave watches; loading a project does not.
+// Editor state. Edits bump `editSeq`, which is what the autosave watches;
+// loading a project does not.
+//
+// Undo (plan D2): `applyEdit` makes one named history step per call. A
+// gesture is one step too: `beginGesture` snapshots the project, the live
+// frames go through `scheduleTransform` → `setTransforms` and make no steps,
+// and `endGesture(label)` records the whole gesture as one. History is kept
+// per project id while the app is open.
 
 import { create } from "zustand";
 
 import type { DeviceInfo, ExportResult, ImportedAsset, Layer, Project, Transform } from "../core/types";
+import { emptyHistory, type History, record, redoStep, undoStep } from "./history";
 
 export interface EditorState {
   project: Project | null;
@@ -20,13 +27,39 @@ export interface EditorState {
   error: string | null;
   lastSaveMs: number | null;
   device: DeviceInfo | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Name of the step Undo would take back, e.g. "Move photo". */
+  undoLabel: string | null;
+  redoLabel: string | null;
+  /** Between `beginGesture` and `endGesture`/`cancelGesture`; undo and redo wait. */
+  gestureActive: boolean;
 
   loadProject(project: Project): void;
+  /** Close the editor's project (its history is kept for a reopen). */
+  unloadProject(): void;
   select(id: string | null): void;
+  /** Live update with no history step: gesture frames, via `scheduleTransform`. */
   setTransforms(updates: Map<string, Transform>): void;
-  addLayers(layers: Layer[]): void;
-  patch(p: Partial<Omit<EditorState, "project" | "editSeq">>): void;
+  /**
+   * One undoable step. No-op if `fn` returns the same object. During a
+   * gesture the edit waits until the gesture ends, then lands as its own step.
+   */
+  applyEdit(label: string, fn: (p: Project) => Project): void;
+  addLayers(layers: Layer[], label?: string): void;
+  /** A second call while a gesture is active is ignored (it joins the first). */
+  beginGesture(): void;
+  /** Records the gesture as one step named `label`, if it changed anything. */
+  endGesture(label: string): void;
+  /** Puts the project back as it was at `beginGesture`; records nothing. */
+  cancelGesture(): void;
+  undo(): void;
+  redo(): void;
+  patch(p: Partial<Omit<EditorState, "project" | "editSeq" | DerivedKey>>): void;
 }
+
+/** Fields the store derives itself; `patch` cannot set them. */
+type DerivedKey = "canUndo" | "canRedo" | "undoLabel" | "redoLabel" | "gestureActive";
 
 /**
  * Any edit makes the last export out of date: forget it, so Save and Share
@@ -34,7 +67,51 @@ export interface EditorState {
  */
 const STALE_EXPORT = { exportResult: null, galleryUris: null } as const;
 
-export const useEditor = create<EditorState>()((set) => ({
+// ---- history (module state: one editor per app) -----------------------------
+
+/** History of the open project. */
+let history: History = emptyHistory;
+/** Closed projects: their history and the project as it was when closed. */
+const closed = new Map<string, { history: History; present: Project }>();
+/** The project at `beginGesture`; null when no gesture is active. */
+let gestureBefore: Project | null = null;
+/** `applyEdit` calls made during a gesture, applied when it ends. */
+let deferred: { label: string; fn: (p: Project) => Project }[] = [];
+
+function historyFields(h: History) {
+  const undo = h.past[h.past.length - 1];
+  const redo = h.future[h.future.length - 1];
+  return { canUndo: !!undo, canRedo: !!redo, undoLabel: undo?.label ?? null, redoLabel: redo?.label ?? null };
+}
+
+/** Deep equality of JSON values, ignoring key order. */
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(rb, k) && jsonEqual(ra[k], rb[k]));
+}
+
+/** Keep the open project's history for a later reopen, and forget any gesture. */
+function shelveOpenProject(project: Project | null) {
+  if (project) closed.set(project.id, { history, present: project });
+  history = emptyHistory;
+  gestureBefore = null;
+  deferred = [];
+  dropScheduledTransforms();
+}
+
+/** Keep the selection only if the layer still exists (undo may remove it). */
+function keepSelection(project: Project, selectedId: string | null) {
+  return selectedId && project.layers.some((l) => l.id === selectedId) ? selectedId : null;
+}
+
+export const useEditor = create<EditorState>()((set, get) => ({
   project: null,
   editSeq: 0,
   selectedId: null,
@@ -47,8 +124,30 @@ export const useEditor = create<EditorState>()((set) => ({
   error: null,
   lastSaveMs: null,
   device: null,
+  ...historyFields(emptyHistory),
+  gestureActive: false,
 
-  loadProject: (project) => set({ project, selectedId: null, exportResult: null, galleryUris: null }),
+  loadProject: (project) => {
+    shelveOpenProject(get().project);
+    // Reuse the history only if the project is exactly as it was left;
+    // anything else (an edit made elsewhere, a recovery) starts afresh.
+    const kept = closed.get(project.id);
+    closed.delete(project.id);
+    history = kept && jsonEqual(kept.present, project) ? kept.history : emptyHistory;
+    set({
+      project,
+      selectedId: null,
+      exportResult: null,
+      galleryUris: null,
+      ...historyFields(history),
+      gestureActive: false,
+    });
+  },
+
+  unloadProject: () => {
+    shelveOpenProject(get().project);
+    set({ project: null, selectedId: null, ...STALE_EXPORT, ...historyFields(history), gestureActive: false });
+  },
 
   select: (selectedId) => set({ selectedId }),
 
@@ -62,15 +161,98 @@ export const useEditor = create<EditorState>()((set) => ({
       return { project: { ...s.project, layers }, editSeq: s.editSeq + 1, ...STALE_EXPORT };
     }),
 
-  addLayers: (added) =>
-    set((s) =>
-      s.project
-        ? { project: { ...s.project, layers: [...s.project.layers, ...added] }, editSeq: s.editSeq + 1, ...STALE_EXPORT }
-        : {},
+  applyEdit: (label, fn) => {
+    const s = get();
+    if (!s.project) return;
+    if (s.gestureActive) {
+      deferred.push({ label, fn });
+      return;
+    }
+    const after = fn(s.project);
+    if (after === s.project) return;
+    history = record(history, { label, before: s.project, after });
+    set({ project: after, editSeq: s.editSeq + 1, ...STALE_EXPORT, ...historyFields(history) });
+  },
+
+  addLayers: (added, label) =>
+    get().applyEdit(label ?? (added.length === 1 ? "Add layer" : `Add ${added.length} layers`), (p) =>
+      added.length > 0 ? { ...p, layers: [...p.layers, ...added] } : p,
     ),
+
+  beginGesture: () => {
+    if (get().gestureActive || !get().project) return;
+    // A frame queued before the gesture belongs before it.
+    flushScheduledTransforms();
+    gestureBefore = get().project;
+    set({ gestureActive: true });
+  },
+
+  endGesture: (label) => {
+    if (!get().gestureActive) return;
+    // The last frame of the gesture may still be waiting for rAF.
+    flushScheduledTransforms();
+    const before = gestureBefore;
+    const after = get().project;
+    gestureBefore = null;
+    if (before && after && after !== before && !jsonEqual(before, after)) {
+      history = record(history, { label, before, after });
+    }
+    set({ gestureActive: false, ...historyFields(history) });
+    applyDeferred();
+  },
+
+  cancelGesture: () => {
+    if (!get().gestureActive) return;
+    dropScheduledTransforms();
+    const before = gestureBefore;
+    gestureBefore = null;
+    set((s) =>
+      before && s.project !== before
+        ? // Frames may have been autosaved already: saving `before` again is the revert.
+          { project: before, editSeq: s.editSeq + 1, ...STALE_EXPORT, gestureActive: false }
+        : { gestureActive: false },
+    );
+    applyDeferred();
+  },
+
+  undo: () => {
+    if (get().gestureActive) return;
+    flushScheduledTransforms();
+    const step = undoStep(history);
+    if (!step) return;
+    history = step.history;
+    set((s) => ({
+      project: step.project,
+      editSeq: s.editSeq + 1,
+      selectedId: keepSelection(step.project, s.selectedId),
+      ...STALE_EXPORT,
+      ...historyFields(history),
+    }));
+  },
+
+  redo: () => {
+    if (get().gestureActive) return;
+    flushScheduledTransforms();
+    const step = redoStep(history);
+    if (!step) return;
+    history = step.history;
+    set((s) => ({
+      project: step.project,
+      editSeq: s.editSeq + 1,
+      selectedId: keepSelection(step.project, s.selectedId),
+      ...STALE_EXPORT,
+      ...historyFields(history),
+    }));
+  },
 
   patch: (p) => set(p),
 }));
+
+function applyDeferred() {
+  const edits = deferred;
+  deferred = [];
+  for (const e of edits) useEditor.getState().applyEdit(e.label, e.fn);
+}
 
 // ---- rAF-batched transform updates (gestures) --------------------------------
 
@@ -83,10 +265,29 @@ export function scheduleTransform(id: string, t: Transform) {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    const batch = new Map(pending);
-    pending.clear();
-    useEditor.getState().setTransforms(batch);
+    applyPending();
   });
+}
+
+/** Land the queued transforms now instead of on the next frame. */
+export function flushScheduledTransforms() {
+  if (!frame) return;
+  cancelAnimationFrame(frame);
+  frame = 0;
+  applyPending();
+}
+
+function applyPending() {
+  if (pending.size === 0) return;
+  const batch = new Map(pending);
+  pending.clear();
+  useEditor.getState().setTransforms(batch);
+}
+
+function dropScheduledTransforms() {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  pending.clear();
 }
 
 export function newLayerId(): string {

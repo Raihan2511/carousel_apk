@@ -1,6 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The app is dark in day and night alike (plan D6): the same colour as the
+         web page's background (theme.css, index.html), so no white flash at launch. -->
+    <color name="app_background">#FF0E0F11</color>
+
     <!-- Base application theme. -->
-    <style name="Theme.carousel_studio" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+    <style name="Theme.carousel_studio" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:colorBackground">@color/app_background</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:navigationBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 </resources>

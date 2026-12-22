@@ -1,0 +1,80 @@
+/* Dark photo-editor theme (plan D6). Plain CSS variables: every screen and
+   the UI kit read these, nothing else defines colours. Import once at the app
+   root (ui.css also imports it, so the kit works on its own). */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, darkest first. */
+  --bg: #0e0f11;
+  --surface: #17191c;
+  --surface-2: #202328;
+  --surface-3: #2a2e34;
+  --border: #2f333a;
+  --backdrop: rgba(0, 0, 0, 0.55);
+
+  /* Text. */
+  --text: #f2f3f5;
+  --text-muted: #9aa0a6;
+  --text-disabled: #5f646b;
+
+  /* One accent; danger only for destructive actions. */
+  --accent: #4c8dff;
+  --accent-pressed: #3a74db;
+  --on-accent: #ffffff;
+  --danger: #ff5c5c;
+  --success: #3ecf8e;
+
+  /* Shape and rhythm. */
+  --radius-s: 8px;
+  --radius: 12px;
+  --radius-l: 20px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  /* Smallest thing a finger can hit reliably. */
+  --touch: 44px;
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-size: 15px;
+  --font-size-s: 13px;
+  --font-size-l: 18px;
+
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Safe areas (notches, gesture bar). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  font-family: var(--font);
+  font-size: var(--font-size);
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}

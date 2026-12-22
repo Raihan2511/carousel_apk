@@ -1,0 +1,208 @@
+/* The UI kit: IconButton, Sheet, Snackbar. Colours and sizes come from
+   theme.css. */
+
+@import "./theme.css";
+
+/* ---- IconButton ----------------------------------------------------------- */
+
+.icon-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.icon-btn svg {
+  flex: none;
+}
+
+.icon-btn-label {
+  font-size: 11px;
+  line-height: 1.1;
+  color: var(--text-muted);
+}
+
+.icon-btn:active:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.icon-btn:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+.icon-btn:disabled .icon-btn-label {
+  color: var(--text-disabled);
+}
+
+.icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon-btn.tone-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.icon-btn.tone-accent:active:not(:disabled) {
+  background: var(--accent-pressed);
+}
+
+.icon-btn.tone-accent:disabled {
+  background: var(--surface-3);
+}
+
+.icon-btn.tone-danger {
+  color: var(--danger);
+}
+
+.icon-btn.active {
+  color: var(--accent);
+}
+
+.icon-btn.active .icon-btn-label {
+  color: var(--accent);
+}
+
+/* ---- Sheet ---------------------------------------------------------------- */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--backdrop);
+  animation: ui-fade-in 160ms var(--ease);
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 101;
+  display: flex;
+  flex-direction: column;
+  max-height: 85%;
+  padding-bottom: var(--safe-bottom);
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: ui-slide-up 200ms var(--ease);
+  transition: transform 200ms var(--ease);
+}
+
+.sheet.dragging {
+  transition: none;
+}
+
+.sheet-grip {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0 var(--space-1);
+  touch-action: none;
+}
+
+.sheet-grip::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.sheet-header {
+  flex: none;
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  display: flex;
+  align-items: center;
+  font-size: var(--font-size-l);
+  font-weight: 600;
+  touch-action: none;
+}
+
+.sheet-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+/* ---- Snackbar ------------------------------------------------------------- */
+
+.snackbar {
+  position: fixed;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  animation: ui-slide-up 200ms var(--ease);
+}
+
+.snackbar-message {
+  flex: 1 1 auto;
+  padding: var(--space-2) 0;
+}
+
+.snackbar-action {
+  flex: none;
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.snackbar-action:active {
+  background: var(--surface-2);
+}
+
+/* ---- shared ---------------------------------------------------------------- */
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet-backdrop,
+  .snackbar {
+    animation: none;
+    transition: none;
+  }
+}

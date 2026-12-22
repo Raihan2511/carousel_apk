@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e0f11" />
+    <meta name="color-scheme" content="dark" />
     <title>Carousel Studio</title>
+    <!-- Dark before any CSS loads: no white flash on launch (theme.css has the rest). -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0e0f11;
+        color: #f2f3f5;
+      }
+    </style>
   </head>
 
   <body>

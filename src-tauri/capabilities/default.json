@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least privilege: core only. The app's own commands (docs/IPC.md) need no permission; the android-media and dialog plugins are called from Rust and expose nothing to the webview.",
+  "description": "Least privilege: core only, plus app exit (Android back on Projects closes the app). The app's own commands (docs/IPC.md) need no permission; the android-media and dialog plugins are called from Rust and expose nothing to the webview.",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:app:allow-exit"
   ]
 }

@@ -13,6 +13,9 @@ import type { AssetId, ImportedAsset, Layer } from "../core/types";
 import { ByteLru, PREVIEW_BUDGET_BYTES, rgbaBytes } from "./byteLru";
 import type { Bitmap, DrawSources, TextBitmap } from "./draw";
 
+/** Largest text preview bitmap requested from the core (4 MP, 16 MB as RGBA). */
+const TEXT_PREVIEW_MAX_PX = 4_000_000;
+
 /** What the preview needs to find an asset's proxy after a restart. */
 export interface AssetRecord {
   proxyPath: string;
@@ -115,8 +118,11 @@ export class PreviewSources implements DrawSources {
   text(layer: Layer): TextBitmap | null {
     if (layer.kind.type !== "text") return null;
     const cacheKey = `txt:${layer.id}`;
-    const scale = Math.min(1, Math.ceil(this.pxPerWorld * 8) / 8);
     const t = layer.transform;
+    // A text box enlarged far past the screen must not ask the core for a
+    // huge bitmap: cap it at TEXT_PREVIEW_MAX_PX (review finding #2).
+    const cap = Math.sqrt(TEXT_PREVIEW_MAX_PX / Math.max(1, Math.abs(t.width * t.height)));
+    const scale = Math.min(1, Math.ceil(this.pxPerWorld * 8) / 8, cap);
     const want = JSON.stringify([layer.kind, t.width, t.height, scale]);
     const hit = this.lru.get(cacheKey) as (TextBitmap & { key: string }) | undefined;
     if (hit?.key !== want) this.loadText(cacheKey, want, layer, scale);

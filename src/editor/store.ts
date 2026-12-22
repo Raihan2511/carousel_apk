@@ -28,6 +28,12 @@ export interface EditorState {
   patch(p: Partial<Omit<EditorState, "project" | "editSeq">>): void;
 }
 
+/**
+ * Any edit makes the last export out of date: forget it, so Save and Share
+ * can only ever send what the canvas shows (review finding #3).
+ */
+const STALE_EXPORT = { exportResult: null, galleryUris: null } as const;
+
 export const useEditor = create<EditorState>()((set) => ({
   project: null,
   editSeq: 0,
@@ -53,13 +59,13 @@ export const useEditor = create<EditorState>()((set) => ({
         const t = updates.get(l.id);
         return t ? { ...l, transform: t } : l;
       });
-      return { project: { ...s.project, layers }, editSeq: s.editSeq + 1 };
+      return { project: { ...s.project, layers }, editSeq: s.editSeq + 1, ...STALE_EXPORT };
     }),
 
   addLayers: (added) =>
     set((s) =>
       s.project
-        ? { project: { ...s.project, layers: [...s.project.layers, ...added] }, editSeq: s.editSeq + 1 }
+        ? { project: { ...s.project, layers: [...s.project.layers, ...added] }, editSeq: s.editSeq + 1, ...STALE_EXPORT }
         : {},
     ),
 

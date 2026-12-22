@@ -142,6 +142,20 @@ export interface ImportedAsset {
   totalMs: number;
 }
 
+/** A picked file `import_files` could not import (the rest still are). */
+export interface ImportFailure {
+  /** 0-based position in the request. */
+  index: number;
+  name: string;
+  error: string;
+}
+
+/** `import_files` result: per-file outcomes, successes in request order. */
+export interface ImportBatch {
+  imported: ImportedAsset[];
+  failed: ImportFailure[];
+}
+
 // ---- export.rs --------------------------------------------------------------
 
 export interface ExportReport {

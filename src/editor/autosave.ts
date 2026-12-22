@@ -3,12 +3,21 @@
 // app is killed. Going to the background saves at once and closes the session
 // (`.session` marks an unclean shutdown); coming back reopens it.
 // Every call goes through one queue so two writes never overlap.
+//
+// A failed save is never treated as saved: `flushAutosave` rejects, a retry is
+// scheduled, and callers that would drop the in-memory project (New, going to
+// the background) stop instead, so the edit survives until a save succeeds.
 
 import { closeProject, errorMessage, openProject, saveProject } from "../core/ipc";
 import { useEditor } from "./store";
 
 const DEBOUNCE_MS = 1000;
 const MAX_WAIT_MS = 1000;
+/** After a failed save, try again this long after it (and on every new edit). */
+export const RETRY_MS = 3000;
+
+/** Thrown by `flushAutosave` when the current edits could not be saved. */
+export class AutosaveError extends Error {}
 
 let queue: Promise<unknown> = Promise.resolve();
 let savedSeq = 0;
@@ -21,7 +30,11 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Save now if anything changed since the last save. */
+/**
+ * Save now if anything changed since the last save. Rejects with
+ * `AutosaveError` if the save fails; the edits stay in memory and a retry is
+ * scheduled.
+ */
 export function flushAutosave(): Promise<void> {
   clearTimeout(timer);
   timer = undefined;
@@ -32,12 +45,31 @@ export function flushAutosave(): Promise<void> {
     const t0 = performance.now();
     try {
       await saveProject(project);
-      savedSeq = editSeq;
-      useEditor.getState().patch({ lastSaveMs: Math.round(performance.now() - t0) });
     } catch (e) {
-      useEditor.getState().patch({ error: `Autosave failed: ${errorMessage(e)}` });
+      const message = `Autosave failed: ${errorMessage(e)}. Your edits are kept; retrying.`;
+      useEditor.getState().patch({ error: message });
+      clearTimeout(timer);
+      timer = setTimeout(autosaveInBackground, RETRY_MS);
+      throw new AutosaveError(message);
     }
+    savedSeq = editSeq;
+    const s = useEditor.getState();
+    s.patch({
+      lastSaveMs: Math.round(performance.now() - t0),
+      // A save that works again clears its own earlier failure.
+      ...(s.error?.startsWith("Autosave failed") ? { error: null } : {}),
+    });
   });
+}
+
+/** True if the in-memory project has edits not yet on disk. */
+export function hasUnsavedEdits(): boolean {
+  return useEditor.getState().editSeq !== savedSeq;
+}
+
+/** Timer entry point: a failure is already shown and retried. */
+function autosaveInBackground() {
+  flushAutosave().catch(() => undefined);
 }
 
 /** Mark the current state as saved (after open/new: it is on disk already). */
@@ -61,7 +93,7 @@ export function startAutosave(): () => void {
     if (!firstUnsavedAt) firstUnsavedAt = now;
     const wait = Math.min(DEBOUNCE_MS, Math.max(0, firstUnsavedAt + MAX_WAIT_MS - now));
     clearTimeout(timer);
-    timer = setTimeout(() => void flushAutosave(), wait);
+    timer = setTimeout(autosaveInBackground, wait);
   });
 
   const onVisibility = () => {
@@ -69,9 +101,14 @@ export function startAutosave(): () => void {
     if (!id) return;
     const fail = (e: unknown) => useEditor.getState().patch({ error: errorMessage(e) });
     if (document.visibilityState === "hidden") {
+      // Close the session (clean shutdown) only once the edits are on disk.
+      // If the save fails, `.session` stays, so a kill now is recovered as
+      // an unclean shutdown from the last good save, and the retry continues.
       void flushAutosave()
         .then(() => closeSession(id))
-        .catch(fail);
+        .catch((e) => {
+          if (!(e instanceof AutosaveError)) fail(e);
+        });
     } else {
       void openSession(id).catch(fail);
     }

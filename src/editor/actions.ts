@@ -3,7 +3,7 @@
 
 import { worldSize } from "../core/geometry";
 import * as ipc from "../core/ipc";
-import { CROP_FULL, type ImportedAsset, type Layer, type Project } from "../core/types";
+import { type Aspect, CROP_FULL, type ImportedAsset, type Layer, type Project } from "../core/types";
 import { closeSession, flushAutosave, markSaved, openSession } from "./autosave";
 import type { PreviewSources } from "./previewSources";
 import { newLayerId, useEditor } from "./store";
@@ -83,12 +83,14 @@ export function startup(sources: PreviewSources) {
   });
 }
 
-export function newProject(slideCount = 3) {
+export function newProject(slideCount = 3, aspect: Aspect = "portrait4x5") {
   return run("Creating…", async () => {
     const old = state().project?.id;
+    // Rejects if the current edits cannot be saved: then the current project
+    // stays open and nothing is replaced (review finding #1).
     await flushAutosave();
     if (old) await closeSession(old);
-    const p = await ipc.newProject("portrait4x5", slideCount);
+    const p = await ipc.newProject(aspect, slideCount);
     await openSession(p.id);
     state().loadProject(p);
     state().patch({ banner: null, importLog: [], importBatchMs: null });
@@ -102,8 +104,15 @@ export function importPhotos(sources: PreviewSources) {
     if (picked.length === 0) return;
     state().patch({ busy: `Importing ${picked.length}…` });
     const t0 = performance.now();
-    const assets = await ipc.importFiles(picked.map((f) => f.path));
+    const { imported: assets, failed } = await ipc.importFiles(picked.map((f) => f.path));
     const batchMs = Math.round(performance.now() - t0);
+    // Good photos are added even when others in the same pick fail.
+    if (failed.length > 0) {
+      const names = failed.map((f) => f.name || `photo ${f.index + 1}`).join(", ");
+      state().patch({
+        error: `${failed.length} of ${picked.length} photos could not be imported (${names}): ${failed[0].error}`,
+      });
+    }
     sources.registerAssets(assets);
     state().patch({ importLog: [...state().importLog, ...assets], importBatchMs: batchMs });
     const project = state().project;
@@ -168,11 +177,19 @@ export function addText() {
 
 export function exportNow() {
   return run("Exporting…", async () => {
-    const project = state().project;
-    if (!project) return;
+    if (!state().project) return;
     await flushAutosave();
     state().patch({ exportResult: null, galleryUris: null });
+    // Snapshot the project and its revision together, after the save.
+    const project = state().project;
+    const seq = state().editSeq;
+    if (!project) return;
     const result = await ipc.exportProject(project);
+    // An edit made while exporting means these files no longer match the canvas.
+    if (state().editSeq !== seq || state().project?.id !== project.id) {
+      state().patch({ error: "The project changed while exporting. Export again to share the latest version." });
+      return;
+    }
     state().patch({ exportResult: result });
   });
 }

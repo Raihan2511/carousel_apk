@@ -9,6 +9,7 @@ import type {
   DeviceInfo,
   ExportResult,
   GcReport,
+  ImportBatch,
   ImportedAsset,
   Layer,
   OpenedProject,
@@ -18,7 +19,7 @@ import type {
 
 export const pickImages = (max: number) => invoke<PickedFile[]>("pick_images", { max });
 
-export const importFiles = (paths: string[]) => invoke<ImportedAsset[]>("import_files", { paths });
+export const importFiles = (paths: string[]) => invoke<ImportBatch>("import_files", { paths });
 
 /** Proxy paths/sizes for assets a project references (rebuilds cleared proxies). */
 export const proxyInfo = (assets: string[]) => invoke<ImportedAsset[]>("proxy_info", { assets });

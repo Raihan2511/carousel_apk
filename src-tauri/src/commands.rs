@@ -59,33 +59,62 @@ pub async fn pick_images(app: AppHandle, max: u32) -> CmdResult<Vec<PickedFile>>
     platform::pick_images(&app, max).await
 }
 
-/// One file at a time, in order (bounded memory, plan §3).
+/// A picked file that could not be imported, reported instead of failing the batch.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportFailure {
+    /// 0-based position in the request.
+    pub index: usize,
+    pub name: String,
+    pub error: String,
+}
+
+/// Per-file outcome of `import_files`: successes keep their layers even when
+/// another file in the same pick fails (review finding #5).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportBatch {
+    /// Successful imports, in request order.
+    pub imported: Vec<ImportedAsset>,
+    pub failed: Vec<ImportFailure>,
+}
+
+/// One file at a time, in order (bounded memory, plan §3). A file that fails
+/// is reported in `failed` and the rest carry on.
 #[tauri::command]
-pub async fn import_files(
-    state: State<'_, Shared>,
-    paths: Vec<String>,
-) -> CmdResult<Vec<ImportedAsset>> {
+pub async fn import_files(state: State<'_, Shared>, paths: Vec<String>) -> CmdResult<ImportBatch> {
     let state = state.inner().clone();
     blocking(move || {
         let importer = state.importer()?;
         let picked_dir = state.dirs.cache.join("picked");
         let started = Instant::now();
-        let mut imported = Vec::with_capacity(paths.len());
-        for (i, p) in paths.iter().enumerate() {
+        let mut batch = ImportBatch { imported: Vec::with_capacity(paths.len()), failed: Vec::new() };
+        for (index, p) in paths.iter().enumerate() {
             let path = Path::new(p);
-            let asset = guarded("import", || importer.import_file(path)).map_err(|e| {
-                let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
-                format!("photo {} ({name}): {e}", i + 1)
-            })?;
+            let result = guarded("import", || importer.import_file(path));
             // The picker's private copy is redundant once the original is
-            // stored under assets/. User files picked on desktop are never touched.
+            // stored under assets/, and useless if it cannot be imported.
+            // User files picked on desktop are never touched.
             if path.starts_with(&picked_dir) {
                 let _ = std::fs::remove_file(path);
             }
-            imported.push(asset);
+            match result {
+                Ok(asset) => batch.imported.push(asset),
+                Err(error) => {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    log::warn!(target: TAG, "import failed index={index} name={name}: {error}");
+                    batch.failed.push(ImportFailure { index, name, error });
+                }
+            }
         }
-        log::info!(target: TAG, "import batch n={} ms={}", imported.len(), started.elapsed().as_millis());
-        Ok(imported)
+        log::info!(
+            target: TAG,
+            "import batch n={} failed={} ms={}",
+            batch.imported.len(),
+            batch.failed.len(),
+            started.elapsed().as_millis()
+        );
+        Ok(batch)
     })
     .await
 }

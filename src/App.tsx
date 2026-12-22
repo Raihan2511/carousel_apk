@@ -17,6 +17,8 @@ const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 function TopBar({ sources }: { sources: PreviewSources }) {
   const busy = useEditor((s) => s.busy);
   const hasExport = useEditor((s) => (s.exportResult?.files.length ?? 0) > 0);
+  // One gallery copy per export: saving the same files again would duplicate them.
+  const saved = useEditor((s) => s.galleryUris !== null);
   return (
     <header className="topbar">
       <button disabled={!!busy} onClick={() => void actions.newProject(3)}>
@@ -24,6 +26,9 @@ function TopBar({ sources }: { sources: PreviewSources }) {
       </button>
       <button disabled={!!busy} onClick={() => void actions.newProject(10)}>
         ×10
+      </button>
+      <button disabled={!!busy} onClick={() => void actions.newProject(3, "portrait3x4")}>
+        New 3:4 ×3
       </button>
       <button disabled={!!busy} onClick={() => void actions.importPhotos(sources)}>
         Import photos
@@ -37,8 +42,8 @@ function TopBar({ sources }: { sources: PreviewSources }) {
       <button disabled={!!busy} onClick={() => void actions.exportNow()}>
         Export
       </button>
-      <button disabled={!!busy || !hasExport} onClick={() => void actions.saveToGallery()}>
-        Save to gallery
+      <button disabled={!!busy || !hasExport || saved} onClick={() => void actions.saveToGallery()}>
+        {saved ? "Saved ✓" : "Save to gallery"}
       </button>
       <button disabled={!!busy || !hasExport} onClick={() => void actions.share()}>
         Share

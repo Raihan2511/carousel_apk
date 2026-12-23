@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 2,
+  "id": "text_styles",
+  "name": "Text styles across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 246,
+    "g": 244,
+    "b": 238,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "band",
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 255,
+          "g": 208,
+          "b": 92,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1620.0,
+        "cy": 640.0,
+        "width": 3240.0,
+        "height": 560.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false
+    },
+    {
+      "id": "serif-bold-outline-rot6",
+      "kind": {
+        "type": "text",
+        "text": "Bold serif,\noutlined",
+        "font": "Playfair Display",
+        "fontSize": 120.0,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 700,
+        "outline": {
+          "width": 8.0,
+          "color": {
+            "r": 24,
+            "g": 32,
+            "b": 84,
+            "a": 255
+          }
+        },
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 520.0,
+        "width": 595.0,
+        "height": 305.0,
+        "rotationDeg": 6.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false
+    },
+    {
+      "id": "serif-regular-shadow",
+      "kind": {
+        "type": "text",
+        "text": "Regular serif with a hard shadow",
+        "font": "Playfair Display",
+        "fontSize": 72.0,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 24,
+          "g": 32,
+          "b": 84,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": {
+          "dx": 6.0,
+          "dy": 6.0,
+          "color": {
+            "r": 232,
+            "g": 96,
+            "b": 76,
+            "a": 255
+          }
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 420.0,
+        "width": 819.0,
+        "height": 185.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false
+    },
+    {
+      "id": "sans-bold-both",
+      "kind": {
+        "type": "text",
+        "text": "SANS BOLD\noutline + shadow",
+        "font": "Inter",
+        "fontSize": 80.0,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "align": "right",
+        "weight": 700,
+        "outline": {
+          "width": 5.0,
+          "color": {
+            "r": 24,
+            "g": 32,
+            "b": 84,
+            "a": 255
+          }
+        },
+        "shadow": {
+          "dx": 8.0,
+          "dy": 8.0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 160
+          }
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 860.0,
+        "width": 703.0,
+        "height": 219.0,
+        "rotationDeg": -3.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false
+    },
+    {
+      "id": "sans-regular-plain",
+      "kind": {
+        "type": "text",
+        "text": "Plain Inter, no effects",
+        "font": "Inter",
+        "fontSize": 48.0,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 40,
+          "g": 40,
+          "b": 48,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 540.0,
+        "cy": 1180.0,
+        "width": 482.0,
+        "height": 58.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false
+    }
+  ]
+}

@@ -15,8 +15,10 @@ use std::path::{Path, PathBuf};
 
 use carousel_core::geometry::PathCmd;
 use carousel_core::model::{
-    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Mask, Project, Rgba8, ShapeKind, TextAlign, Transform,
+    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Mask, Project, Rgba8, ShapeKind, TextAlign, TextOutline,
+    TextShadow, Transform,
 };
+use carousel_core::text::{FontSet, fit_text_box};
 use image::{ImageEncoder, Rgba, RgbaImage};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -38,6 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         text(),
         portrait_3x4(&checker, &gradient, &marker),
         hidden(&marker),
+        text_styles(&FontSet::bundled())?,
     ] {
         let path = dir.join("projects").join(format!("{}.json", project.id));
         fs::write(&path, serde_json::to_string_pretty(&project)? + "\n")?;
@@ -350,4 +353,106 @@ fn hidden(marker: &Asset) -> Project {
             caption,
         ],
     )
+}
+
+/// Slice B text styles (B3, B5) across both seams: two families in both
+/// weights, an outline, a hard shadow and both together, one box rotated 6°.
+/// Boxes are sized by `fit_text_box` at the editor's wrap (0.9 of a slide).
+fn text_styles(fonts: &FontSet) -> carousel_core::Result<Project> {
+    #[allow(clippy::too_many_arguments)]
+    fn styled(
+        id: &str,
+        text: &str,
+        font: &str,
+        weight: u16,
+        font_size: f32,
+        color: Rgba8,
+        align: TextAlign,
+        outline: Option<TextOutline>,
+        shadow: Option<TextShadow>,
+        (cx, cy, rotation_deg): (f64, f64, f64),
+        fonts: &FontSet,
+    ) -> carousel_core::Result<Layer> {
+        let kind = LayerKind::Text {
+            text: text.into(),
+            font: font.into(),
+            font_size,
+            line_height: 1.2,
+            color,
+            align,
+            weight,
+            outline,
+            shadow,
+        };
+        let mut l = layer(id, kind, tf(cx, cy, 0.0, 0.0, rotation_deg, false, false));
+        let fit = fit_text_box(&l, 0.9 * 1080.0, fonts)?;
+        (l.transform.width, l.transform.height) = (fit.width, fit.height);
+        Ok(l)
+    }
+    let navy = rgb(24, 32, 84);
+    let band = layer(
+        "band",
+        LayerKind::Shape { shape: ShapeKind::Rect, fill: rgb(255, 208, 92) },
+        tf(1620.0, 640.0, 3240.0, 560.0, 0.0, false, false),
+    );
+    Ok(project(
+        "text_styles",
+        "Text styles across seams",
+        rgb(246, 244, 238),
+        vec![
+            band,
+            styled(
+                "serif-bold-outline-rot6",
+                "Bold serif,\noutlined",
+                "Playfair Display",
+                700,
+                120.0,
+                Rgba8::WHITE,
+                TextAlign::Center,
+                Some(TextOutline { width: 8.0, color: navy }),
+                None,
+                (1080.0, 520.0, 6.0),
+                fonts,
+            )?,
+            styled(
+                "serif-regular-shadow",
+                "Regular serif with a hard shadow",
+                "Playfair Display",
+                400,
+                72.0,
+                navy,
+                TextAlign::Left,
+                None,
+                Some(TextShadow { dx: 6.0, dy: 6.0, color: rgb(232, 96, 76) }),
+                (2160.0, 420.0, 0.0),
+                fonts,
+            )?,
+            styled(
+                "sans-bold-both",
+                "SANS BOLD\noutline + shadow",
+                "Inter",
+                700,
+                80.0,
+                Rgba8::WHITE,
+                TextAlign::Right,
+                Some(TextOutline { width: 5.0, color: navy }),
+                Some(TextShadow { dx: 8.0, dy: 8.0, color: Rgba8 { r: 0, g: 0, b: 0, a: 160 } }),
+                (2160.0, 860.0, -3.0),
+                fonts,
+            )?,
+            styled(
+                "sans-regular-plain",
+                "Plain Inter, no effects",
+                "Inter",
+                400,
+                48.0,
+                rgb(40, 40, 48),
+                TextAlign::Left,
+                None,
+                None,
+                (540.0, 1180.0, 0.0),
+                fonts,
+            )?,
+        ],
+    ))
 }

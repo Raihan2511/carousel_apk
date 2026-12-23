@@ -16,16 +16,29 @@
 // the canvas unmounts. A resize or pinch of a text bakes its scale into the
 // font size (`bakeTextScale`) with a `liveEdit` just before `endGesture`.
 //
-// The overlay, bottom to top: scrim, seams, Seam Safe cut highlights, snap
-// guides, the selection (outline only when locked), Seam Safe badges.
+// Crop mode (Slice D, lane D2; store `mode`, `crop`): a double tap inside the
+// selected photo enters it (the selection bar's Crop does too). The photo is
+// drawn with the draft crop (`crop.draft`, substituted in the layer handed to
+// `drawLayer`, never in the project), and the whole photo shows ghosted
+// outside its frame. A drag anywhere pans the photo in its frame, a pinch
+// anywhere zooms it about the pinch centre and follows the fingers
+// (`cropDrag`/`cropPinch` → `setCropDraft`, live, no step, no IPC). Taps
+// change nothing, there are no handles, and the view stays where it is: two
+// fingers belong to the photo, and the wheel does not pan. The crop bar's
+// Done, Cancel and Reset end or reset the session.
+//
+// The overlay, bottom to top: scrim, seams, the cropped photo's ghost, Seam
+// Safe cut highlights, snap guides, the selection (outline only when locked;
+// in crop mode the frame, highlighted), Seam Safe badges (none in crop mode).
 
 import { useGesture } from "@use-gesture/react";
 import type Konva from "konva";
 import { memo, useEffect, useRef, useState } from "react";
 import { Layer as KLayer, Shape, Stage } from "react-konva";
 
-import { layerWorldBounds } from "../core/geometry";
-import type { Layer, LayerCuts, Project, Rect, SnapGuide, Transform } from "../core/types";
+import { imageToWorld, layerWorldBounds } from "../core/geometry";
+import type { CropRect, Layer, LayerCuts, Project, Rect, SnapGuide, Transform } from "../core/types";
+import { cropDrag, cropPinch } from "./crop";
 import { drawBackground, drawLayer, type DrawSources } from "./draw";
 import {
   BADGE_R_PX,
@@ -50,9 +63,10 @@ import {
   type TapStamp,
   withTextScaleBaked,
 } from "./gestures";
+import { isBackgroundLayer } from "./layerOps";
 import type { PreviewSources } from "./previewSources";
 import { moveSelectedOffSeam, seamIssuesOf, useSeamIssues } from "./seam/seamSafe";
-import { scheduleTransform, useEditor } from "./store";
+import { type CropSession, scheduleTransform, useEditor } from "./store";
 import { editSelectedText } from "./text/textTool";
 import {
   type Box,
@@ -86,6 +100,11 @@ const WARN_INK = "#1a1300";
 const CUT_LINE_PX = 3;
 /** A wheel pan this far (CSS px) moves on one slide when it settles. */
 const WHEEL_STEP_PX = 40;
+/** Crop mode: the whole photo, outside its frame. */
+const CROP_GHOST_ALPHA = 0.35;
+/** Crop mode: the frame's outline, over a dark halo so it shows on any photo. */
+const CROP_FRAME_PX = 3;
+const CROP_HALO = "rgba(0, 0, 0, 0.45)";
 
 export function useElementSize(ref: React.RefObject<HTMLElement | null>): Box {
   const [size, setSize] = useState<Box>({ width: 0, height: 0 });
@@ -110,6 +129,12 @@ function boundsOf(t: Transform): Rect {
   return b;
 }
 
+/** `layer` as the canvas draws it: in crop mode, the photo being cropped has the draft crop. */
+function withDraft(layer: Layer, crop: CropSession | null): Layer {
+  if (!crop || crop.layerId !== layer.id || layer.kind.type !== "image") return layer;
+  return { ...layer, kind: { ...layer.kind, crop: crop.draft } };
+}
+
 /** `drawLayer` with the current view, or nothing when the layer is off screen. */
 const ViewLayerShape = memo(function ViewLayerShape(props: { layer: Layer; sources: DrawSources }) {
   const { layer, sources } = props;
@@ -120,7 +145,7 @@ const ViewLayerShape = memo(function ViewLayerShape(props: { layer: Layer; sourc
       sceneFunc={(ctx) => {
         const { view, box } = useView.getState();
         if (!view || !box || !rectsOverlap(boundsOf(layer.transform), visibleWorld(view, box))) return;
-        drawLayer(ctx._context, layer, sources, viewMatrix(view));
+        drawLayer(ctx._context, withDraft(layer, useEditor.getState().crop), sources, viewMatrix(view));
       }}
     />
   );
@@ -137,6 +162,33 @@ interface Overlay {
   issues: readonly LayerCuts[];
   layers: readonly Layer[];
   accent: string;
+  /** Crop mode: the photo being cropped, with the draft crop; null in edit mode. */
+  cropping: Layer | null;
+  sources: DrawSources;
+}
+
+/**
+ * Crop mode: the whole photo under the draft crop, faint, outside the frame
+ * (`selectionHandles` corners), so the user sees what a pan can bring in.
+ * The proxy, drawn once; a canvas overlay only, never in the strip or export.
+ */
+function drawCropGhost(ctx: CanvasRenderingContext2D, v: View, box: Box, layer: Layer, sources: DrawSources) {
+  if (layer.kind.type !== "image" || layer.hidden) return;
+  const img = sources.image(layer);
+  if (!img) return;
+  const t = layer.transform;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, box.width, box.height);
+  selectionHandles(t, v).corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.closePath();
+  ctx.clip("evenodd");
+  ctx.transform(...viewMatrix(v));
+  ctx.transform(...imageToWorld(t, layer.kind.crop, img.width, img.height));
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = CROP_GHOST_ALPHA;
+  ctx.drawImage(img.source, 0, 0);
+  ctx.restore();
 }
 
 /**
@@ -168,6 +220,8 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overla
   ctx.strokeStyle = SEAM_LIGHT;
   ctx.stroke();
   ctx.setLineDash([]);
+
+  if (o.cropping) drawCropGhost(ctx, v, box, o.cropping, o.sources);
 
   if (o.issues.length > 0) {
     ctx.beginPath();
@@ -207,7 +261,21 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overla
     ctx.stroke();
   }
 
-  if (o.selected) {
+  if (o.cropping) {
+    // The frame being filled: outline only, thicker, on a halo.
+    const h = selectionHandles(o.cropping.transform, v);
+    ctx.beginPath();
+    h.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = CROP_FRAME_PX + 2;
+    ctx.strokeStyle = CROP_HALO;
+    ctx.stroke();
+    ctx.lineWidth = CROP_FRAME_PX;
+    ctx.strokeStyle = o.accent;
+    ctx.stroke();
+    ctx.lineJoin = "miter";
+  } else if (o.selected) {
     const h = selectionHandles(o.selected, v);
     ctx.beginPath();
     h.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
@@ -240,8 +308,10 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overla
     }
   }
 
-  // A filled badge can be tapped to fix; an outlined one has no fix.
-  for (const b of seamBadges(o.issues, o.layers, v, box, boundsOf)) {
+  // A filled badge can be tapped to fix; an outlined one has no fix. Crop
+  // mode takes every tap, so it shows none.
+  const badges = o.cropping ? [] : seamBadges(o.issues, o.layers, v, box, boundsOf);
+  for (const b of badges) {
     const [x, y] = b.at;
     ctx.beginPath();
     ctx.arc(x, y, BADGE_R_PX, 0, 2 * Math.PI);
@@ -276,6 +346,8 @@ type Interaction =
   | { kind: LayerDrag; id: string; t0: Transform; view0: View; start: Point; centre: Point }
   | { kind: "pinchLayer"; id: string; t0: Transform; view0: View; o0: Point }
   | { kind: "zoomView"; view0: View; o0: Point }
+  | { kind: "panCrop"; layer: Layer; crop0: CropRect; view0: View }
+  | { kind: "zoomCrop"; layer: Layer; crop0: CropRect; view0: View; o0: Point }
   | { kind: "wheel"; startSlide: number; travel: number };
 
 const GESTURE: Record<LayerDrag | "pinchLayer", LayerGesture> = {
@@ -296,6 +368,19 @@ function layerOf(project: Project, id: string | null): Layer | null {
 function editableTransform(project: Project, id: string | null): Transform | null {
   const l = layerOf(project, id);
   return l && isHittable(l) ? l.transform : null;
+}
+
+/** Crop mode: the photo being cropped as drawn (with the draft), for the overlay; null in edit mode. */
+function cropOverlayLayer(): Layer | null {
+  const c = cropTarget();
+  return c && withDraft(c.layer, useEditor.getState().crop);
+}
+
+/** Crop mode: the photo being cropped and the draft, or null (edit mode, or the layer is gone). */
+function cropTarget(): { layer: Layer; draft: CropRect } | null {
+  const { project, crop } = useEditor.getState();
+  const layer = project && crop ? layerOf(project, crop.layerId) : null;
+  return layer && crop && layer.kind.type === "image" ? { layer, draft: crop.draft } : null;
 }
 
 export function SlideCanvas({ sources }: { sources: PreviewSources }) {
@@ -337,6 +422,15 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
       if (s.view !== prev.view || s.box !== prev.box) apply(s.view);
     });
   }, [sources]);
+
+  // A crop draft (crop mode) is a redraw too: the shapes read it from the store.
+  useEffect(
+    () =>
+      useEditor.subscribe((s, prev) => {
+        if (s.crop !== prev.crop) layerRef.current?.batchDraw();
+      }),
+    [],
+  );
 
   useEffect(() => {
     sources.onLoad = () => layerRef.current?.batchDraw();
@@ -385,6 +479,14 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
       case "zoomView":
         if (how !== "interrupt") vs.settle();
         break;
+      case "panCrop":
+      case "zoomCrop": {
+        // Cancel puts the draft back as the gesture found it; "end" keeps it (Done records it).
+        const crop = ed.crop;
+        if (how === "cancel" && crop?.layerId === it.layer.id) ed.setCropDraft(it.crop0);
+        redraw();
+        break;
+      }
       case "wheel":
         if (how !== "interrupt") {
           const step = Math.abs(it.travel) >= WHEEL_STEP_PX ? (it.travel > 0 ? 1 : -1) : 0;
@@ -395,17 +497,24 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
   };
 
   const tap = (p: Point, time: number) => {
-    const { project: pr, selectedId: sel, select } = useEditor.getState();
+    const { project: pr, selectedId: sel, select, mode, setMode } = useEditor.getState();
     const { view: v, box: b } = useView.getState();
     if (!pr || !v || !b) return;
     const t = editableTransform(pr, sel);
-    const top = hitLayer(pr.layers, ...screenToWorld(v, ...p));
+    const selLayer = layerOf(pr, sel);
+    const w = screenToWorld(v, ...p);
+    const top = hitLayer(pr.layers, ...w);
     const stamp: TapStamp = { time, at: p };
     const doubleTap = isDoubleTap(lastTap.current, stamp);
     lastTap.current = doubleTap ? null : stamp;
+    const cropping = mode === "crop";
+    const selectedHit = !!t && containsPoint(t, ...w);
     const route = routeTap({
-      badge: hitBadge(seamBadges(seamIssuesOf(pr), pr.layers, v, b, boundsOf), ...p),
-      handle: t ? hitHandle(selectionHandles(t, v), ...p) : null,
+      cropping,
+      badge: cropping ? null : hitBadge(seamBadges(seamIssuesOf(pr), pr.layers, v, b, boundsOf), ...p),
+      handle: t && !cropping ? hitHandle(selectionHandles(t, v), ...p) : null,
+      selectedTextHit: selectedHit && selLayer?.kind.type === "text",
+      selectedImageHit: selectedHit && selLayer?.kind.type === "image" && !isBackgroundLayer(selLayer),
       topHit: top?.id ?? null,
       topHitIsText: top?.kind.type === "text",
       selectedId: sel,
@@ -414,6 +523,7 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
     if (route.id !== sel) select(route.id);
     if (route.kind === "fixSeam") moveSelectedOffSeam();
     else if (route.kind === "editText") editSelectedText();
+    else if (route.kind === "crop") setMode("crop", route.id);
   };
 
   const startDrag = (start: Point): Interaction | null => {
@@ -422,11 +532,18 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
     const v = vs.view;
     if (!ed.project || !v) return null;
     vs.stop();
-    const t0 = editableTransform(ed.project, ed.selectedId);
+    const cropping = ed.mode === "crop";
+    const t0 = cropping ? null : editableTransform(ed.project, ed.selectedId);
     const route = routeDrag({
+      cropping,
       handle: t0 ? hitHandle(selectionHandles(t0, v), ...start) : null,
       onSelected: !!t0 && containsPoint(t0, ...screenToWorld(v, ...start)),
     });
+    if (route === "panCrop") {
+      const c = cropTarget();
+      // The view stays put in crop mode: with no photo to pan, the drag does nothing.
+      return c ? { kind: "panCrop", layer: c.layer, crop0: c.draft, view0: v } : null;
+    }
     if (route === "panView" || !t0 || !ed.selectedId) return { kind: "panView", view0: v, startSlide: vs.currentSlide };
     ed.beginGesture();
     return { kind: route, id: ed.selectedId, t0, view0: v, start, centre: worldToScreen(v, t0.cx, t0.cy) };
@@ -456,6 +573,9 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
       case "rotateLayer":
         scheduleTransform(it.id, rotateLayer(it.t0, it.centre, it.start, now));
         return;
+      case "panCrop":
+        useEditor.getState().setCropDraft(cropDrag(it.layer, it.crop0, it.view0, start, now));
+        return;
     }
   };
 
@@ -466,12 +586,18 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
     if (!ed.project || !v) return null;
     vs.stop();
     const w = screenToWorld(v, ...o);
+    const cropping = ed.mode === "crop";
     const sel = editableTransform(ed.project, ed.selectedId);
     const route = routePinch({
+      cropping,
       selectedId: ed.selectedId,
       selectedHit: !!sel && containsPoint(sel, ...w),
       topHit: hitLayer(ed.project.layers, ...w)?.id ?? null,
     });
+    if (route.kind === "zoomCrop") {
+      const c = cropTarget();
+      return c ? { kind: "zoomCrop", layer: c.layer, crop0: c.draft, view0: v, o0: o } : null;
+    }
     const t0 = route.kind === "transformLayer" ? editableTransform(ed.project, route.id) : null;
     if (route.kind === "zoomView" || !t0) return { kind: "zoomView", view0: v, o0: o };
     if (route.id !== ed.selectedId) ed.select(route.id);
@@ -480,7 +606,11 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
   };
 
   const updatePinch = (it: Interaction, o: Point, k: number, da: number) => {
-    if (it.kind === "pinchLayer") {
+    if (it.kind === "zoomCrop") {
+      // Zoom about where the pinch started, then follow its centre.
+      const zoomed = cropPinch(it.layer, it.crop0, it.view0, it.o0, k);
+      useEditor.getState().setCropDraft(cropDrag(it.layer, zoomed, it.view0, it.o0, o));
+    } else if (it.kind === "pinchLayer") {
       const w = screenToWorld(it.view0, ...o);
       scheduleTransform(it.id, pinchLayer(it.t0, it.o0, w, k, da, it.view0.scale));
     } else if (it.kind === "zoomView") {
@@ -546,7 +676,8 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
       },
       // Desktop: the wheel pans (ctrl+wheel is a trackpad pinch: onPinch).
       onWheel: ({ first, last, delta: [dx, dy], event }) => {
-        if (event.ctrlKey) return;
+        // Crop mode keeps the view still.
+        if (event.ctrlKey || useEditor.getState().mode === "crop") return;
         const vs = useView.getState();
         if (first && !active.current) {
           vs.stop();
@@ -625,6 +756,8 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
                   issues,
                   layers: project.layers,
                   accent,
+                  cropping: cropOverlayLayer(),
+                  sources,
                 });
               }}
             />

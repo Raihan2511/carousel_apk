@@ -3,12 +3,18 @@
 //
 // - tap: on a Seam Safe badge selects its layer and applies the fix (B6);
 //   else selects the topmost layer under the finger, or clears the selection
-//   (a tap on a selection handle keeps it); a double tap on a text edits it;
+//   (a tap on a selection handle keeps it); a double tap on a text edits it,
+//   and inside the selected text it does so before any handle is hit; a
+//   double tap inside the selected photo crops it (Slice D), the same way;
 // - one-finger drag: on a handle of the selected layer resizes / rotates it,
 //   inside the selected layer moves it, anywhere else pans the view (owner
 //   decision "tap to select, then drag": a drag never grabs an unselected photo);
 // - pinch: starting on a layer (the selected one first, else the topmost)
 //   scales and twists it about the pinch centre; on empty canvas zooms the view.
+//
+// Crop mode (Slice D, lane D2) takes every touch for the photo being cropped:
+// a drag anywhere pans the photo in its frame, a pinch anywhere zooms it (and
+// follows the fingers), taps do nothing, and the view stays where it is.
 //
 // Hidden and locked layers are never hit (B2): taps and pinches pass through
 // them to what is below, and a locked layer selected from the Layers sheet
@@ -51,7 +57,13 @@ const VERB: Record<LayerGesture, string> = {
   rotateLayer: "Rotate",
   transformLayer: "Transform",
 };
-const NOUN: Record<LayerKind["type"], string> = { image: "photo", text: "text", shape: "shape" };
+const NOUN: Record<LayerKind["type"], string> = {
+  image: "photo",
+  text: "text",
+  shape: "shape",
+  sticker: "sticker",
+  fill: "background",
+};
 
 /** History step name of a layer gesture (store `endGesture`), e.g. "Move text". */
 export function gestureLabel(g: LayerGesture, kind: LayerKind["type"]): string {
@@ -60,10 +72,15 @@ export function gestureLabel(g: LayerGesture, kind: LayerKind["type"]): string {
 
 // ---- routing --------------------------------------------------------------------
 
-export type DragRoute = "moveLayer" | "scaleLayer" | "rotateLayer" | "panView";
+export type DragRoute = "moveLayer" | "scaleLayer" | "rotateLayer" | "panView" | "panCrop";
 
-/** One-finger drag. `handle`: a handle of the selected layer under the finger; `onSelected`: inside it. */
-export function routeDrag(s: { handle: Handle | null; onSelected: boolean }): DragRoute {
+/**
+ * One-finger drag. `cropping`: in crop mode, where any drag pans the photo
+ * in its frame; `handle`: a handle of the selected layer under the finger;
+ * `onSelected`: inside it.
+ */
+export function routeDrag(s: { cropping: boolean; handle: Handle | null; onSelected: boolean }): DragRoute {
+  if (s.cropping) return "panCrop";
   if (s.handle === "scale") return "scaleLayer";
   if (s.handle === "rotate") return "rotateLayer";
   return s.onSelected ? "moveLayer" : "panView";
@@ -75,23 +92,38 @@ export type TapRoute =
   /** A Seam Safe badge: select its layer and apply its fix, if it has one. */
   | { kind: "fixSeam"; id: string }
   /** A double tap on a text layer: select it and open the text sheet. */
-  | { kind: "editText"; id: string };
+  | { kind: "editText"; id: string }
+  /** A double tap inside the selected photo: crop it (crop mode). */
+  | { kind: "crop"; id: string };
 
 /**
- * What a tap does. `badge`: the layer whose badge is under the finger;
- * `handle`: a handle of the selected layer; `topHit`: the topmost hittable
- * layer (see `hitLayer`), `topHitIsText` whether it is a text layer.
- * Badges sit on top, so they win; a handle keeps the selection.
+ * What a tap does. `cropping`: in crop mode, where a tap changes nothing;
+ * `badge`: the layer whose badge is under the finger; `handle`: a handle of
+ * the selected layer; `selectedTextHit`: the finger is inside the box of the
+ * selected layer, a hittable text; `selectedImageHit`: inside the box of the
+ * selected layer, a hittable photo that can be cropped (not a background);
+ * `topHit`: the topmost hittable layer (see `hitLayer`), `topHitIsText`
+ * whether it is a text layer. Badges sit on top, so they win. A double tap
+ * inside the selected text edits it, and inside the selected photo crops it,
+ * even where a handle reaches over its box: on a tiny layer the corner
+ * handles' touch radius covers all of it. Otherwise a handle keeps the
+ * selection.
  */
 export function routeTap(s: {
+  cropping: boolean;
   badge: string | null;
   handle: Handle | null;
+  selectedTextHit: boolean;
+  selectedImageHit: boolean;
   topHit: string | null;
   topHitIsText: boolean;
   selectedId: string | null;
   doubleTap: boolean;
 }): TapRoute {
+  if (s.cropping) return { kind: "select", id: s.selectedId };
   if (s.badge) return { kind: "fixSeam", id: s.badge };
+  if (s.doubleTap && s.selectedTextHit && s.selectedId) return { kind: "editText", id: s.selectedId };
+  if (s.doubleTap && s.selectedImageHit && s.selectedId) return { kind: "crop", id: s.selectedId };
   if (s.handle) return { kind: "select", id: s.selectedId };
   if (s.doubleTap && s.topHit && s.topHitIsText) return { kind: "editText", id: s.topHit };
   return { kind: "select", id: s.topHit };
@@ -108,10 +140,19 @@ export function isDoubleTap(prev: TapStamp | null, now: TapStamp): boolean {
   return !!prev && now.time - prev.time <= DOUBLE_TAP_MS && dist(prev.at, now.at) <= DOUBLE_TAP_PX;
 }
 
-export type PinchRoute = { kind: "transformLayer"; id: string } | { kind: "zoomView" };
+export type PinchRoute = { kind: "transformLayer"; id: string } | { kind: "zoomView" } | { kind: "zoomCrop" };
 
-/** Two-finger pinch, by what is under its centre. The selected layer wins over one stacked above it. */
-export function routePinch(s: { selectedId: string | null; selectedHit: boolean; topHit: string | null }): PinchRoute {
+/**
+ * Two-finger pinch, by what is under its centre. The selected layer wins over
+ * one stacked above it. In crop mode (`cropping`) any pinch zooms the photo.
+ */
+export function routePinch(s: {
+  cropping: boolean;
+  selectedId: string | null;
+  selectedHit: boolean;
+  topHit: string | null;
+}): PinchRoute {
+  if (s.cropping) return { kind: "zoomCrop" };
   if (s.selectedId && s.selectedHit) return { kind: "transformLayer", id: s.selectedId };
   if (s.topHit) return { kind: "transformLayer", id: s.topHit };
   return { kind: "zoomView" };

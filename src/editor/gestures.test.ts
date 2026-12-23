@@ -4,7 +4,8 @@
 // about the centre, the knob rotates, and moves snap through the core (D5).
 // Slice B: hidden and locked layers are never hit (B2), a double tap edits
 // text, Seam Safe badges win taps (B6), and a text resize bakes into its
-// font size (B4). Needs `pnpm wasm` first.
+// font size (B4). Slice D: a double tap in the selected photo crops it, and
+// crop mode takes every touch. Needs `pnpm wasm` first.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ import {
   BADGE_OFFSET_PX,
   BADGE_R_PX,
   bakeTextScale,
+  containsPoint,
   DOUBLE_TAP_MS,
   gestureLabel,
   hitBadge,
@@ -59,6 +61,7 @@ const layer = (id: string, transform: Transform): Layer => ({
   mask: null,
   locked: false,
   hidden: false,
+  frame: null,
 });
 
 const text = (id: string, transform: Transform): Layer => ({ ...defaultTextLayer(0, 0, 1080), id, transform });
@@ -70,14 +73,31 @@ beforeAll(() => {
 
 describe("routing", () => {
   it("a drag moves only the selected layer; anything else pans", () => {
-    expect(routeDrag({ handle: null, onSelected: true })).toBe("moveLayer");
+    const drag = { cropping: false, handle: null, onSelected: false };
+    expect(routeDrag({ ...drag, onSelected: true })).toBe("moveLayer");
     // On an unselected photo, or on empty canvas: the view pans (tap first, then drag).
-    expect(routeDrag({ handle: null, onSelected: false })).toBe("panView");
-    expect(routeDrag({ handle: "scale", onSelected: false })).toBe("scaleLayer");
-    expect(routeDrag({ handle: "rotate", onSelected: true })).toBe("rotateLayer");
+    expect(routeDrag(drag)).toBe("panView");
+    expect(routeDrag({ ...drag, handle: "scale" })).toBe("scaleLayer");
+    expect(routeDrag({ ...drag, handle: "rotate", onSelected: true })).toBe("rotateLayer");
   });
 
-  const tapOn = { badge: null, handle: null, topHit: null, topHitIsText: false, selectedId: "a", doubleTap: false };
+  it("in crop mode any drag pans the photo in its frame, handles and empty canvas included", () => {
+    expect(routeDrag({ cropping: true, handle: null, onSelected: false })).toBe("panCrop");
+    expect(routeDrag({ cropping: true, handle: "scale", onSelected: true })).toBe("panCrop");
+    expect(routeDrag({ cropping: true, handle: "rotate", onSelected: false })).toBe("panCrop");
+  });
+
+  const tapOn = {
+    cropping: false,
+    badge: null,
+    handle: null,
+    selectedTextHit: false,
+    selectedImageHit: false,
+    topHit: null,
+    topHitIsText: false,
+    selectedId: "a",
+    doubleTap: false,
+  };
 
   it("a tap selects the topmost layer, clears on empty canvas, keeps it on a handle", () => {
     expect(routeTap({ ...tapOn, topHit: "b" })).toEqual({ kind: "select", id: "b" });
@@ -106,7 +126,92 @@ describe("routing", () => {
       kind: "select",
       id: "p",
     });
-    expect(routeTap({ ...tapOn, doubleTap: true, handle: "scale", topHit: "a", topHitIsText: true })).toEqual({
+    // On a handle outside the selected text's box (the rotate knob): the selection stays.
+    expect(routeTap({ ...tapOn, doubleTap: true, handle: "rotate", topHit: "a", topHitIsText: true })).toEqual({
+      kind: "select",
+      id: "a",
+    });
+  });
+
+  it("a double tap inside the selected text edits it, even where a handle reaches", () => {
+    expect(routeTap({ ...tapOn, doubleTap: true, handle: "scale", selectedTextHit: true, topHit: "a" })).toEqual({
+      kind: "editText",
+      id: "a",
+    });
+    // Over another layer stacked above it, too; a single tap there keeps the selection.
+    expect(routeTap({ ...tapOn, doubleTap: true, selectedTextHit: true, topHit: "b" })).toEqual({
+      kind: "editText",
+      id: "a",
+    });
+    expect(routeTap({ ...tapOn, handle: "scale", selectedTextHit: true, topHit: "a" })).toEqual({
+      kind: "select",
+      id: "a",
+    });
+    // A badge still wins.
+    expect(routeTap({ ...tapOn, badge: "t", doubleTap: true, selectedTextHit: true })).toEqual({
+      kind: "fixSeam",
+      id: "t",
+    });
+  });
+
+  it("a tiny selected text, double tapped at its centre, edits (Slice B known issue 7)", () => {
+    // 60 × 30 world px at view scale 0.3: an 18 × 9 px box, its centre 10 px from every corner.
+    const view = { scale: 0.3, tx: 0, ty: 0 };
+    const tiny = text("tiny", t(500, 400, 60, 30));
+    const centre = worldToScreen(view, 500, 400);
+    const handle = hitHandle(selectionHandles(tiny.transform, view), ...centre);
+    expect(handle).toBe("scale");
+    const route = (doubleTap: boolean) =>
+      routeTap({
+        cropping: false,
+        badge: null,
+        handle,
+        selectedTextHit: containsPoint(tiny.transform, 500, 400),
+        selectedImageHit: false,
+        topHit: hitLayer([tiny], 500, 400)?.id ?? null,
+        topHitIsText: true,
+        selectedId: "tiny",
+        doubleTap,
+      });
+    expect(route(true)).toEqual({ kind: "editText", id: "tiny" });
+    expect(route(false)).toEqual({ kind: "select", id: "tiny" });
+  });
+
+  it("a double tap inside the selected photo crops it, even where a handle reaches; one tap keeps it", () => {
+    expect(routeTap({ ...tapOn, doubleTap: true, selectedImageHit: true, topHit: "a" })).toEqual({
+      kind: "crop",
+      id: "a",
+    });
+    expect(routeTap({ ...tapOn, doubleTap: true, handle: "scale", selectedImageHit: true, topHit: "a" })).toEqual({
+      kind: "crop",
+      id: "a",
+    });
+    // Over a layer stacked above it, too.
+    expect(routeTap({ ...tapOn, doubleTap: true, selectedImageHit: true, topHit: "b" })).toEqual({
+      kind: "crop",
+      id: "a",
+    });
+    expect(routeTap({ ...tapOn, selectedImageHit: true, topHit: "a" })).toEqual({ kind: "select", id: "a" });
+    // Outside the selected photo (or a locked one, a background: not hit) it is a tap.
+    expect(routeTap({ ...tapOn, doubleTap: true, topHit: "b" })).toEqual({ kind: "select", id: "b" });
+    // A double tap on a text still edits it, and a badge still wins.
+    expect(routeTap({ ...tapOn, doubleTap: true, topHit: "t", topHitIsText: true })).toEqual({
+      kind: "editText",
+      id: "t",
+    });
+    expect(routeTap({ ...tapOn, badge: "t", doubleTap: true, selectedImageHit: true })).toEqual({
+      kind: "fixSeam",
+      id: "t",
+    });
+  });
+
+  it("in crop mode a tap changes nothing: no selection change, no badge, no text edit, no crop", () => {
+    const crop = { ...tapOn, cropping: true };
+    expect(routeTap({ ...crop, topHit: "b" })).toEqual({ kind: "select", id: "a" });
+    expect(routeTap(crop)).toEqual({ kind: "select", id: "a" });
+    expect(routeTap({ ...crop, badge: "t" })).toEqual({ kind: "select", id: "a" });
+    expect(routeTap({ ...crop, doubleTap: true, selectedImageHit: true })).toEqual({ kind: "select", id: "a" });
+    expect(routeTap({ ...crop, doubleTap: true, topHit: "t", topHitIsText: true })).toEqual({
       kind: "select",
       id: "a",
     });
@@ -121,10 +226,17 @@ describe("routing", () => {
   });
 
   it("a pinch transforms the layer under it (the selected one first), else zooms the view", () => {
-    expect(routePinch({ selectedId: "a", selectedHit: true, topHit: "b" })).toEqual({ kind: "transformLayer", id: "a" });
-    expect(routePinch({ selectedId: "a", selectedHit: false, topHit: "b" })).toEqual({ kind: "transformLayer", id: "b" });
-    expect(routePinch({ selectedId: null, selectedHit: false, topHit: "b" })).toEqual({ kind: "transformLayer", id: "b" });
-    expect(routePinch({ selectedId: "a", selectedHit: false, topHit: null })).toEqual({ kind: "zoomView" });
+    const pinch = { cropping: false, selectedId: "a", selectedHit: false, topHit: null };
+    expect(routePinch({ ...pinch, selectedHit: true, topHit: "b" })).toEqual({ kind: "transformLayer", id: "a" });
+    expect(routePinch({ ...pinch, topHit: "b" })).toEqual({ kind: "transformLayer", id: "b" });
+    expect(routePinch({ ...pinch, selectedId: null, topHit: "b" })).toEqual({ kind: "transformLayer", id: "b" });
+    expect(routePinch(pinch)).toEqual({ kind: "zoomView" });
+  });
+
+  it("in crop mode any pinch zooms the photo", () => {
+    const pinch = { cropping: true, selectedId: "a", selectedHit: false, topHit: null };
+    expect(routePinch(pinch)).toEqual({ kind: "zoomCrop" });
+    expect(routePinch({ ...pinch, selectedHit: true, topHit: "b" })).toEqual({ kind: "zoomCrop" });
   });
 
   it("hit testing finds the topmost layer, rotated boxes included", () => {
@@ -145,7 +257,7 @@ describe("routing", () => {
     const bg = { ...layer("bg", t(500, 500, 2000, 2000)), locked: true };
     const topHit = hitLayer([bg], 500, 500)?.id ?? null;
     expect(topHit).toBeNull();
-    expect(routePinch({ selectedId: null, selectedHit: false, topHit })).toEqual({ kind: "zoomView" });
+    expect(routePinch({ cropping: false, selectedId: null, selectedHit: false, topHit })).toEqual({ kind: "zoomView" });
     expect(hitLayer([{ ...bg, locked: false, hidden: true }], 500, 500)).toBeNull();
   });
 
@@ -229,6 +341,8 @@ describe("gesture labels", () => {
     expect(gestureLabel("rotateLayer", "text")).toBe("Rotate text");
     expect(gestureLabel("transformLayer", "image")).toBe("Transform photo");
     expect(gestureLabel("moveLayer", "shape")).toBe("Move shape");
+    expect(gestureLabel("scaleLayer", "sticker")).toBe("Resize sticker");
+    expect(gestureLabel("moveLayer", "fill")).toBe("Move background");
   });
 });
 

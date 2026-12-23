@@ -140,3 +140,82 @@
   padding: 0 var(--space-3) var(--space-4);
   overflow-wrap: anywhere;
 }
+
+/* ---- tabs ------------------------------------------------------------------- */
+
+/* Post | Grid, under the header. */
+.preview-tabs {
+  flex: none;
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+
+.preview-tab {
+  flex: 1 1 0;
+  min-height: var(--touch);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.preview-tab.selected {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.preview-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---- grid ------------------------------------------------------------------- */
+
+/* A profile's grid: three columns of 3:4 tiles with hairline gaps. */
+.preview-profile {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.preview-tile {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: var(--surface-2);
+}
+
+.preview-tile-post {
+  background: var(--surface);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.preview-tile-post:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The "several slides" mark, top right, as on a carousel in a profile grid. */
+.preview-tile-badge {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  color: #ffffff;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}

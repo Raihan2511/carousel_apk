@@ -1,6 +1,7 @@
 // The preview's post icons that the app's set (src/ui/icons.tsx) has no use
-// for elsewhere: generic like / comment / bookmark shapes, drawn the same way
-// (24×24 grid, 2 px strokes in `currentColor`). Decorative only.
+// for elsewhere: generic like / comment / bookmark shapes, and the "several
+// slides" mark on a grid tile, drawn the same way (24×24 grid, 2 px strokes
+// in `currentColor`). Decorative only.
 
 import type { ReactNode } from "react";
 
@@ -10,6 +11,7 @@ const PATHS = {
   ),
   comment: <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l2-5.3A8.4 8.4 0 1 1 21 11.5z" />,
   bookmark: <path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
+  carousel: <path d="M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />,
 } satisfies Record<string, ReactNode>;
 
 export type PostIconName = keyof typeof PATHS;

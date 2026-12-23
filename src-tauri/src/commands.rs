@@ -33,8 +33,6 @@ const EXPORT_GRACE_MS: u64 = 60 * 60 * 1000;
 /// Shell-owned scratch files (picker copies, HEIC temp files) older than this
 /// are leftovers from an interrupted import.
 const SCRATCH_GRACE: Duration = Duration::from_secs(60 * 60);
-/// Text preview bitmaps are a cache keyed by content; drop unused ones daily.
-const TEXT_CACHE_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -349,9 +347,18 @@ pub async fn render_text_preview(
         scale.to_bits().hash(&mut hasher);
         let hash = hasher.finish();
 
-        let dir = state.dirs.cache.join("text");
+        let dir = state.dirs.text_previews();
         let path = dir.join(format!("{hash:016x}.png"));
         if path.is_file() {
+            // Handed to the UI again: refresh its mtime so the startup gc
+            // (which keeps text previews younger than a minute) spares it.
+            if let Err(e) = std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|f| f.set_modified(SystemTime::now()))
+            {
+                log::warn!(target: TAG, "text cache touch failed: {e}");
+            }
             return Ok(path_string(&path));
         }
         let fonts = state.fonts()?;
@@ -392,7 +399,8 @@ pub async fn share_slides(state: State<'_, Shared>, files: Vec<String>) -> CmdRe
     .await
 }
 
-/// Core mark-and-sweep, plus the scratch files this shell itself creates.
+/// Core mark-and-sweep (which also empties the text preview cache), plus the
+/// scratch files this shell itself creates.
 #[tauri::command]
 pub async fn gc_sweep(state: State<'_, Shared>) -> CmdResult<GcReport> {
     let state = state.inner().clone();
@@ -402,8 +410,7 @@ pub async fn gc_sweep(state: State<'_, Shared>) -> CmdResult<GcReport> {
         })?;
         let cache = &state.dirs.cache;
         report.bytes_freed += remove_older_than(&cache.join("picked"), SCRATCH_GRACE)
-            + remove_older_than(&cache.join("heif"), SCRATCH_GRACE)
-            + remove_older_than(&cache.join("text"), TEXT_CACHE_GRACE);
+            + remove_older_than(&cache.join("heif"), SCRATCH_GRACE);
         log::info!(target: TAG, "gc {report:?}");
         Ok(report)
     })

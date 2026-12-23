@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use carousel_core::gc::{ASSET_GRACE_MS, sweep, sweep_with_proxy_limit};
+use carousel_core::gc::{ASSET_GRACE_MS, TEXT_PREVIEW_GRACE_MS, sweep, sweep_with_proxy_limit};
 use carousel_core::model::{Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Transform};
 use carousel_core::platform::{AppDirs, Clock};
 use carousel_core::store::{delete_project, duplicate_project, save_project};
@@ -215,4 +215,55 @@ fn thumbnails_of_deleted_projects_are_swept() {
     assert!(!dirs.project_thumbs().join("gone_5.jpg").exists());
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(json["thumbnailsDeleted"], 2);
+}
+
+/// B10: typing writes one preview PNG per keystroke; gc (startup only)
+/// empties `<cache>/text` of everything older than `TEXT_PREVIEW_GRACE_MS`.
+#[test]
+fn text_previews_are_swept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    assert_eq!(dirs.text_previews(), dirs.cache.join("text"));
+    file(&dirs.text_previews().join("00000000000000aa.png"), 70, now - TEXT_PREVIEW_GRACE_MS);
+    file(&dirs.text_previews().join("00000000000000bb.png"), 20, now - 3 * HOUR);
+    file(&dirs.text_previews().join("00000000000000bb.3.tmp.png"), 5, now - 2 * TEXT_PREVIEW_GRACE_MS);
+
+    let report = sweep(&dirs, &FakeClock(now), HOUR).unwrap();
+    assert_eq!(report.text_previews_deleted, 3);
+    assert_eq!(report.bytes_freed, 95);
+    assert!(dirs.text_previews().is_dir(), "the folder itself stays");
+    assert_eq!(fs::read_dir(dirs.text_previews()).unwrap().count(), 0);
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(json["textPreviewsDeleted"], 3);
+
+    // Nothing left, nothing counted.
+    assert_eq!(sweep(&dirs, &FakeClock(now), HOUR).unwrap().text_previews_deleted, 0);
+}
+
+/// The startup sweep can race `render_text_preview`: a PNG the UI was just
+/// handed (younger than the grace) must survive it, or the preview fails to load.
+#[test]
+fn text_previews_just_written_survive_the_sweep() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    let fresh = dirs.text_previews().join("00000000000000cc.png");
+    let edge = dirs.text_previews().join("00000000000000dd.png");
+    let old = dirs.text_previews().join("00000000000000ee.png");
+    file(&fresh, 30, now);
+    file(&edge, 10, now - TEXT_PREVIEW_GRACE_MS + 1);
+    file(&old, 50, now - TEXT_PREVIEW_GRACE_MS - 1);
+
+    let report = sweep(&dirs, &FakeClock(now), HOUR).unwrap();
+    assert_eq!(report.text_previews_deleted, 1);
+    assert_eq!(report.bytes_freed, 50);
+    assert!(fresh.exists(), "a preview written just now is kept");
+    assert!(edge.exists(), "a preview inside the grace is kept");
+    assert!(!old.exists(), "a preview past the grace is swept");
+
+    // A minute later it is fair game.
+    let later = sweep(&dirs, &FakeClock(now + TEXT_PREVIEW_GRACE_MS), HOUR).unwrap();
+    assert_eq!(later.text_previews_deleted, 2);
+    assert_eq!(fs::read_dir(dirs.text_previews()).unwrap().count(), 0);
 }

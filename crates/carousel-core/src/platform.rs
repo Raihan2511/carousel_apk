@@ -34,6 +34,10 @@ impl AppDirs {
     pub fn project_thumbs(&self) -> PathBuf {
         self.cache.join("project-thumbs")
     }
+    /// Text preview bitmaps (`render_text_preview`): `<hash>.png`, swept by `gc` once a minute old.
+    pub fn text_previews(&self) -> PathBuf {
+        self.cache.join("text")
+    }
     /// Original bytes of an asset.
     pub fn asset_original(&self, id: &AssetId) -> PathBuf {
         self.assets().join(format!("{}.orig", id.0))

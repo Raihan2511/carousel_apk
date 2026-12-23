@@ -187,6 +187,55 @@ describe("gestures", () => {
   });
 });
 
+describe("liveEdit", () => {
+  const rename = (name: string) => (p: Project) => ({ ...p, name });
+
+  it("is ignored outside a gesture", async () => {
+    const { s } = await load();
+    const before = s().project;
+    const seq = s().editSeq;
+    s().liveEdit(rename("typed"));
+    expect(s().project).toBe(before);
+    expect(s().editSeq).toBe(seq);
+  });
+
+  it("lands live with no step of its own: the gesture is the one step", async () => {
+    const { store, s } = await load();
+    const before = s().project;
+    s().patch({ exportResult: EXPORTED });
+    s().beginGesture();
+    store.scheduleTransform("a", { ...T0, cx: 140 }); // waiting for rAF: must not be lost
+    const seq = s().editSeq;
+    s().liveEdit((p) => {
+      expect(cx(p)).toBe(140);
+      return rename("H")(p);
+    });
+    s().liveEdit(rename("Hi"));
+    expect(s().project?.name).toBe("Hi");
+    expect(s().editSeq).toBeGreaterThan(seq);
+    expect(s().exportResult).toBeNull();
+    expect(s().canUndo).toBe(false);
+
+    s().endGesture("Edit text");
+    expect(s()).toMatchObject({ canUndo: true, undoLabel: "Edit text" });
+    s().undo();
+    expect(s().project).toBe(before);
+  });
+
+  it("is undone by cancelGesture, and a same-object result is no edit", async () => {
+    const { s } = await load();
+    const before = s().project;
+    s().beginGesture();
+    const seq = s().editSeq;
+    s().liveEdit((p) => p);
+    expect(s().editSeq).toBe(seq);
+    s().liveEdit(rename("new text"));
+    s().cancelGesture();
+    expect(s().project).toBe(before);
+    expect(s().canUndo).toBe(false);
+  });
+});
+
 describe("undo and redo", () => {
   it("bump editSeq (so autosave saves) and forget the export", async () => {
     const { s } = await load();

@@ -5,13 +5,21 @@
 // above the proxy itself), so 20 photos on a phone cost a few MB rather than
 // 20 × 1600² × 4. The matrix always uses the decoded bitmap's real size, which
 // `image_to_world` is resolution-independent for.
+//
+// Text: at most one render per layer in flight; the newest wish waits and
+// starts when it lands (latest wins). Mid-gesture, a text whose kind is
+// unchanged and only its box differs is not re-rendered: draw.ts stretches the
+// old bitmap, and the gesture's end (which bakes a scale into the font size)
+// asks once. Failures reach the user in plain words through `reportError`.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
 
-import { errorMessage, renderTextPreview } from "../core/ipc";
+import { reportError } from "../app/errors";
+import { renderTextPreview } from "../core/ipc";
 import type { AssetId, ImageKind, ImportedAsset, Layer } from "../core/types";
 import { ByteLru, PREVIEW_BUDGET_BYTES, rgbaBytes } from "./byteLru";
 import type { Bitmap, DrawSources, TextBitmap } from "./draw";
+import { useEditor } from "./store";
 
 /** Largest text preview bitmap requested from the core (4 MP, 16 MB as RGBA). */
 const TEXT_PREVIEW_MAX_PX = 4_000_000;
@@ -70,7 +78,17 @@ function bucketFor(layer: Layer, kind: ImageKind, pxPerWorld: number): number {
   return Math.max(MIN_BUCKET, nextPow2(wantLong));
 }
 
-type Cached = (Bitmap & { bucket: number }) | (TextBitmap & { key: string });
+/** A text bitmap and what it was rendered from: `key` in full, `kindKey` the text kind alone. */
+type CachedText = TextBitmap & { key: string; kindKey: string };
+type Cached = (Bitmap & { bucket: number }) | CachedText;
+
+/** A text render waiting for the one in flight for its layer. */
+interface TextWish {
+  want: string;
+  kindKey: string;
+  layer: Layer;
+  scale: number;
+}
 
 export class PreviewSources implements DrawSources {
   /** Device pixels per world pixel on screen; set by the canvas. */
@@ -86,6 +104,7 @@ export class PreviewSources implements DrawSources {
   private inFlight = new Set<string>();
   private failed = new Set<string>();
   private textSeq = 0;
+  private textWishes = new Map<string, TextWish>();
   private loadListeners = new Set<() => void>();
 
   get usedBytes() {
@@ -155,9 +174,11 @@ export class PreviewSources implements DrawSources {
     // huge bitmap: cap it at TEXT_PREVIEW_MAX_PX (review finding #2).
     const cap = Math.sqrt(TEXT_PREVIEW_MAX_PX / Math.max(1, Math.abs(t.width * t.height)));
     const scale = Math.min(1, Math.ceil(this.pxPerWorld * 8) / 8, cap);
+    const kindKey = JSON.stringify(layer.kind);
     const want = JSON.stringify([layer.kind, t.width, t.height, scale]);
-    const hit = this.lru.get(cacheKey) as (TextBitmap & { key: string }) | undefined;
-    if (hit?.key !== want) this.loadText(cacheKey, want, layer, scale);
+    const hit = this.lru.get(cacheKey) as CachedText | undefined;
+    const frozen = hit?.kindKey === kindKey && useEditor.getState().gestureActive;
+    if (hit?.key !== want && !frozen) this.loadText(cacheKey, { want, kindKey, layer, scale });
     return hit ?? null;
   }
 
@@ -184,32 +205,58 @@ export class PreviewSources implements DrawSources {
       })
       .catch((e) => {
         this.failed.add(key);
-        this.onError(`Preview of ${asset.slice(0, 8)} failed: ${errorMessage(e)}`);
+        this.reportFailure(`Preview of photo ${asset.slice(0, 8)}`, e);
       })
       .finally(() => this.inFlight.delete(key));
   }
 
-  private loadText(cacheKey: string, want: string, layer: Layer, scale: number) {
-    // One request per layer at a time; the newest wish is re-checked on the
-    // next draw after this one lands.
-    if (this.inFlight.has(cacheKey) || this.failed.has(want)) return;
+  private reportFailure(doing: string, e: unknown) {
+    const words = reportError(doing, e);
+    if (words) this.onError(words);
+  }
+
+  /** Render `wish` now, or once the render in flight for this layer lands. */
+  private loadText(cacheKey: string, wish: TextWish) {
+    if (this.failed.has(wish.want)) return;
+    this.textWishes.set(cacheKey, wish);
+    if (!this.inFlight.has(cacheKey)) this.startText(cacheKey);
+  }
+
+  private startText(cacheKey: string) {
+    const wish = this.textWishes.get(cacheKey);
+    if (!wish) return;
+    this.textWishes.delete(cacheKey);
+    const { want, kindKey, layer, scale } = wish;
     this.inFlight.add(cacheKey);
     const t = layer.transform;
     renderTextPreview(layer, scale)
       // The shell may reuse one file name per layer; defeat the image cache.
       .then((path) => decodeBitmap(`${convertFileSrc(path)}?v=${++this.textSeq}`, Infinity))
       .then((bmp) => {
+        // Even if a newer wish is waiting, this is closer to it than what is cached.
         this.lru.set(
           cacheKey,
-          { source: bmp, width: bmp.width, height: bmp.height, scale, boxWidth: t.width, boxHeight: t.height, key: want },
+          {
+            source: bmp,
+            width: bmp.width,
+            height: bmp.height,
+            scale,
+            boxWidth: t.width,
+            boxHeight: t.height,
+            key: want,
+            kindKey,
+          },
           rgbaBytes(bmp.width, bmp.height),
         );
         this.loaded();
       })
       .catch((e) => {
         this.failed.add(want);
-        this.onError(`Text preview failed: ${errorMessage(e)}`);
+        this.reportFailure("Text preview", e);
       })
-      .finally(() => this.inFlight.delete(cacheKey));
+      .finally(() => {
+        this.inFlight.delete(cacheKey);
+        this.startText(cacheKey);
+      });
   }
 }

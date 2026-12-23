@@ -1,0 +1,37 @@
+/* Font picker labels (plan B5: CSS only for the labels; the text itself is
+   always drawn by the core).
+
+   The bundled TTFs are compiled into the core (text.rs, `include_bytes!`):
+   the web side has no URL for them, and importing them here would ship every
+   font twice in the APK. So each label uses the nearest face the phone
+   already has (Android: Noto Serif, Droid Sans Mono, sans-serif-condensed,
+   Dancing Script for `cursive`), with the real family first so a machine
+   that has it installed shows it. To show the real faces, swap these rules
+   for `@font-face` blocks once the fonts are reachable without a copy. */
+
+.font-label {
+  font-family: var(--font);
+}
+
+.font-label[data-family="Inter"] {
+  font-family: Inter, var(--font);
+}
+
+.font-label[data-family="Playfair Display"] {
+  font-family: "Playfair Display", "Noto Serif", Georgia, serif;
+}
+
+.font-label[data-family="Space Mono"] {
+  font-family: "Space Mono", "Droid Sans Mono", "Roboto Mono", monospace;
+}
+
+.font-label[data-family="Bebas Neue"] {
+  font-family: "Bebas Neue", "sans-serif-condensed", "Arial Narrow", sans-serif;
+  font-stretch: condensed;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.font-label[data-family="Pacifico"] {
+  font-family: Pacifico, "Dancing Script", cursive;
+}

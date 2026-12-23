@@ -4,8 +4,9 @@
 // Undo (plan D2): `applyEdit` makes one named history step per call. A
 // gesture is one step too: `beginGesture` snapshots the project, the live
 // frames go through `scheduleTransform` → `setTransforms` and make no steps,
-// and `endGesture(label)` records the whole gesture as one. History is kept
-// per project id while the app is open.
+// and `endGesture(label)` records the whole gesture as one. Frames that are
+// not transforms (typing into a text layer) go through `liveEdit`. History is
+// kept per project id while the app is open.
 
 import { create } from "zustand";
 
@@ -46,6 +47,13 @@ export interface EditorState {
    * gesture the edit waits until the gesture ends, then lands as its own step.
    */
   applyEdit(label: string, fn: (p: Project) => Project): void;
+  /**
+   * A live frame of the active gesture that is not a transform (e.g. a
+   * keystroke in a text layer): no history step of its own, the gesture is
+   * one. Bumps `editSeq` and forgets the export. Ignored unless a gesture is
+   * active; no-op if `fn` returns the same object.
+   */
+  liveEdit(fn: (p: Project) => Project): void;
   addLayers(layers: Layer[], label?: string): void;
   /** A second call while a gesture is active is ignored (it joins the first). */
   beginGesture(): void;
@@ -181,6 +189,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
       ...STALE_EXPORT,
       ...historyFields(history),
     });
+  },
+
+  liveEdit: (fn) => {
+    if (!get().gestureActive) return;
+    // A transform frame still waiting for rAF came first: `fn` must see it.
+    flushScheduledTransforms();
+    const s = get();
+    if (!s.project) return;
+    const after = fn(s.project);
+    if (after === s.project) return;
+    set({ project: after, editSeq: s.editSeq + 1, ...STALE_EXPORT });
   },
 
   addLayers: (added, label) =>

@@ -1,0 +1,198 @@
+/* The text sheet (TextSheet.tsx). Colours and sizes come from theme.css. */
+
+/* Above the keyboard when it overlays the WebView (`useKeyboardInset`).
+   Compact, so the slide stays in view: at most 45 % of the visible part of
+   the page, but never so short that the text box, the tabs and one row of
+   controls do not fit (the keyboard leaves little), and never taller than
+   what is visible. */
+.sheet.text-sheet {
+  --text-sheet-min-h: 260px;
+  bottom: var(--keyboard-inset, 0px);
+  max-height: min(
+    var(--visual-height, 100vh),
+    max(calc(0.45 * var(--visual-height, 100vh)), var(--text-sheet-min-h))
+  );
+}
+
+.text-sheet .sheet-body {
+  padding-bottom: var(--space-2);
+}
+
+.text-sheet .sheet-header {
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.btn.text-sheet-done {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.text-sheet-input {
+  display: block;
+  width: 100%;
+  min-height: calc(2 * 1.4em + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  /* 16 px keeps mobile browsers from zooming in on focus. */
+  font: 16px / 1.4 var(--font);
+  resize: none;
+}
+
+.text-sheet-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* One tab per control group; only that group shows, in one row. */
+.text-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.text-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 var(--space-1);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.text-tab.selected {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.text-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.text-row {
+  margin-top: var(--space-2);
+}
+
+/* A control row scrolls sideways to the screen edges, never wraps. */
+.text-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* The sheet's padding, so the row scrolls to the screen edge. */
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4);
+}
+
+.text-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.text-chip-group {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Alignment, then effects: a gap and a line between the two groups. */
+.text-chip-group + .text-chip-group {
+  margin-left: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border);
+}
+
+.text-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.text-chip.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.text-chip:focus-visible,
+.text-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.text-icon-chip {
+  padding: 0;
+}
+
+.text-size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+
+.text-size input {
+  flex: 1 1 auto;
+  accent-color: var(--accent);
+}
+
+.text-size-value {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-swatch {
+  position: relative;
+  flex: none;
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.text-swatch.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+
+/* The rainbow ring opens the platform colour picker. */
+.text-swatch-custom {
+  display: inline-block;
+  overflow: hidden;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.text-swatch-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}

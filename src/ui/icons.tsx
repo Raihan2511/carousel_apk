@@ -59,6 +59,9 @@ const PATHS = {
     </>
   ),
   warning: <path d="M12 3 2 20h20L12 3zM12 10v4M12 17.5v.01" />,
+  alignLeft: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
+  alignCenter: <path d="M4 6h16M7 10h10M4 14h16M7 18h10" />,
+  alignRight: <path d="M4 6h16M10 10h10M4 14h16M10 18h10" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

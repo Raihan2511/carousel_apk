@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bump when the JSON shape changes, and add a migration in `store`.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Instagram's carousel limits live here and nowhere else (plan §3).
 pub const MIN_SLIDES: u32 = 2;
@@ -95,6 +95,13 @@ pub struct Layer {
     pub blend: BlendMode,
     /// Clip in the layer's local box (0..width, 0..height). `None` = no clip.
     pub mask: Option<Mask>,
+    /// Editor-only: canvas gestures pass through it. The core ignores it.
+    #[serde(default)]
+    pub locked: bool,
+    /// Drawn nowhere: not exported, previewed or hit (enforced by
+    /// `geometry::layers_on_slide` and the TS `drawLayer`).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,11 +124,43 @@ pub enum LayerKind {
         line_height: f32,
         color: Rgba8,
         align: TextAlign,
+        /// CSS-style weight, 1..=1000 (400 regular, 700 bold).
+        #[serde(default = "default_weight")]
+        weight: u16,
+        #[serde(default)]
+        outline: Option<TextOutline>,
+        #[serde(default)]
+        shadow: Option<TextShadow>,
     },
     Shape {
         shape: ShapeKind,
         fill: Rgba8,
     },
+}
+
+/// Weight of text saved before schema v2.
+pub const DEFAULT_TEXT_WEIGHT: u16 = 400;
+
+fn default_weight() -> u16 {
+    DEFAULT_TEXT_WEIGHT
+}
+
+/// Stroke around the glyphs, drawn by `text.rs` inside the layer box.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextOutline {
+    /// World pixels.
+    pub width: f32,
+    pub color: Rgba8,
+}
+
+/// A hard (unblurred) copy of the glyphs, offset by `dx, dy` world pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextShadow {
+    pub dx: f32,
+    pub dy: f32,
+    pub color: Rgba8,
 }
 
 /// Placement of a layer's local box in the world. Centre-based.

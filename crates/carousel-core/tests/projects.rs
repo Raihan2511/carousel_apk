@@ -47,6 +47,8 @@ fn shape(id: &str, t: Transform, fill: Rgba8) -> Layer {
         opacity: 1.0,
         blend: BlendMode::Normal,
         mask: None,
+        locked: false,
+        hidden: false,
     }
 }
 
@@ -68,6 +70,8 @@ fn project(id: &str, name: &str, aspect: Aspect, slides: u32) -> Project {
         opacity: 1.0,
         blend: BlendMode::Normal,
         mask: None,
+        locked: false,
+        hidden: false,
     });
     p
 }

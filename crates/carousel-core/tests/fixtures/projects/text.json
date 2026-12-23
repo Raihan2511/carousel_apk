@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "text",
   "name": "Text across seams",
   "aspect": "portrait4x5",
@@ -34,7 +34,9 @@
       },
       "opacity": 0.9,
       "blend": "normal",
-      "mask": null
+      "mask": null,
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "blob-multiply",
@@ -59,7 +61,9 @@
       },
       "opacity": 1.0,
       "blend": "multiply",
-      "mask": null
+      "mask": null,
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "headline",
@@ -75,7 +79,10 @@
           "b": 255,
           "a": 255
         },
-        "align": "center"
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
       },
       "transform": {
         "cx": 1080.0,
@@ -88,7 +95,9 @@
       },
       "opacity": 1.0,
       "blend": "normal",
-      "mask": null
+      "mask": null,
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "caption",
@@ -104,7 +113,10 @@
           "b": 35,
           "a": 255
         },
-        "align": "right"
+        "align": "right",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
       },
       "transform": {
         "cx": 2160.0,
@@ -117,7 +129,9 @@
       },
       "opacity": 1.0,
       "blend": "normal",
-      "mask": null
+      "mask": null,
+      "locked": false,
+      "hidden": false
     }
   ]
 }

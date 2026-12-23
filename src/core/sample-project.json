@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "sample-project",
   "name": "Sample",
   "aspect": "portrait4x5",
@@ -26,7 +26,9 @@
       },
       "opacity": 1.0,
       "blend": "normal",
-      "mask": { "type": "roundedRect", "radius": 48.0 }
+      "mask": { "type": "roundedRect", "radius": 48.0 },
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "img-plain",
@@ -48,7 +50,9 @@
       },
       "opacity": 0.75,
       "blend": "multiply",
-      "mask": null
+      "mask": null,
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "txt-1",
@@ -59,7 +63,10 @@
         "fontSize": 96.0,
         "lineHeight": 1.25,
         "color": { "r": 20, "g": 20, "b": 20, "a": 255 },
-        "align": "center"
+        "align": "center",
+        "weight": 700,
+        "outline": { "width": 6.0, "color": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+        "shadow": { "dx": 4.0, "dy": 6.0, "color": { "r": 0, "g": 0, "b": 0, "a": 128 } }
       },
       "transform": {
         "cx": 1620.0,
@@ -72,7 +79,9 @@
       },
       "opacity": 1.0,
       "blend": "screen",
-      "mask": { "type": "rect" }
+      "mask": { "type": "rect" },
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "shape-ellipse",
@@ -92,7 +101,9 @@
       },
       "opacity": 0.5,
       "blend": "overlay",
-      "mask": { "type": "ellipse" }
+      "mask": { "type": "ellipse" },
+      "locked": true,
+      "hidden": false
     },
     {
       "id": "shape-rect",
@@ -120,7 +131,9 @@
           { "op": "cubicTo", "x1": 160.0, "y1": 80.0, "x2": 80.0, "y2": 160.0, "x": 0.0, "y": 160.0 },
           { "op": "close" }
         ]
-      }
+      },
+      "locked": false,
+      "hidden": false
     }
   ]
 }

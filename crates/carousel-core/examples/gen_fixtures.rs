@@ -7,7 +7,8 @@
 //! Writes `images/<assetId>.png` (assetId = BLAKE3 hex of the PNG bytes, like
 //! a real import) and `projects/<name>.json` (3 slides, Portrait4x5 unless the
 //! name says otherwise), so the asset ids in the JSON always match the files. Default dir:
-//! `crates/carousel-core/tests/fixtures`. Re-running is idempotent.
+//! `crates/carousel-core/tests/fixtures`. Re-running is idempotent. Projects are
+//! written at the current `SCHEMA_VERSION` with every field explicit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -112,7 +113,16 @@ fn tf(cx: f64, cy: f64, width: f64, height: f64, rotation_deg: f64, flip_x: bool
 }
 
 fn layer(id: &str, kind: LayerKind, transform: Transform) -> Layer {
-    Layer { id: id.into(), kind, transform, opacity: 1.0, blend: BlendMode::Normal, mask: None }
+    Layer {
+        id: id.into(),
+        kind,
+        transform,
+        opacity: 1.0,
+        blend: BlendMode::Normal,
+        mask: None,
+        locked: false,
+        hidden: false,
+    }
 }
 
 fn image(a: &Asset, crop: CropRect) -> LayerKind {
@@ -270,6 +280,9 @@ fn text() -> Project {
                     line_height: 1.2,
                     color: Rgba8::WHITE,
                     align: TextAlign::Center,
+                    weight: 400,
+                    outline: None,
+                    shadow: None,
                 },
                 tf(1080.0, 600.0, 1000.0, 260.0, 0.0, false, false),
             ),
@@ -283,6 +296,9 @@ fn text() -> Project {
                     line_height: 1.3,
                     color: rgb(25, 25, 35),
                     align: TextAlign::Right,
+                    weight: 400,
+                    outline: None,
+                    shadow: None,
                 },
                 tf(2160.0, 1080.0, 900.0, 300.0, -8.0, false, false),
             ),

@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::gc::mtime_ms;
-use crate::model::{Aspect, LayerKind, MAX_SLIDES, MIN_SLIDES, Mask, Project, SCHEMA_VERSION};
+use crate::model::{Aspect, DEFAULT_TEXT_WEIGHT, LayerKind, MAX_SLIDES, MIN_SLIDES, Mask, Project, SCHEMA_VERSION};
 use crate::platform::{AppDirs, Clock, SystemClock};
 
 const PROJECT_FILE: &str = "project.json";
@@ -99,6 +99,9 @@ pub fn save_project(dirs: &AppDirs, project: &Project) -> Result<()> {
 /// When both apply, `FromBackup` wins over `UncleanShutdown`: it is the one
 /// the user needs to hear about. `kept_as` is empty when project.json was
 /// missing rather than broken.
+///
+/// A file from a newer app is not broken: [`Error::NewerSchema`] is returned
+/// with every file left as it is (no `.corrupt-*`, no `.bak`, no `.session`).
 pub fn open_project(dirs: &AppDirs, id: &str) -> Result<OpenedProject> {
     let dir = project_dir(dirs, id)?;
     if !dir.is_dir() {
@@ -109,13 +112,18 @@ pub fn open_project(dirs: &AppDirs, id: &str) -> Result<OpenedProject> {
 
     let current = dir.join(PROJECT_FILE);
     let tmp = dir.join(TEMP_FILE);
-    if !current.exists() && tmp.exists() && load(&tmp).is_ok() {
-        // Interrupted between the two renames of `save_project`.
-        fs::rename(&tmp, &current)?;
+    if !current.exists() && tmp.exists() {
+        match load(&tmp) {
+            // Interrupted between the two renames of `save_project`.
+            Ok(_) => fs::rename(&tmp, &current)?,
+            Err(err @ Error::NewerSchema { .. }) => return Err(err),
+            Err(_) => {}
+        }
     }
 
     let project = match load(&current) {
         Ok(p) => p,
+        Err(err @ Error::NewerSchema { .. }) => return Err(err),
         Err(err) => {
             let kept_as = if current.exists() {
                 let name = format!("{CORRUPT_PREFIX}{}", SystemClock.now_ms());
@@ -126,8 +134,10 @@ pub fn open_project(dirs: &AppDirs, id: &str) -> Result<OpenedProject> {
                 log::warn!(target: "CarouselStudio", "project {id}: project.json missing, loading backup");
                 String::new()
             };
-            let p = load(&dir.join(BACKUP_FILE))
-                .map_err(|e| Error::InvalidProject(format!("project {id}: {err}; backup unusable too: {e}")))?;
+            let p = load(&dir.join(BACKUP_FILE)).map_err(|e| match e {
+                Error::NewerSchema { .. } => e,
+                e => Error::InvalidProject(format!("project {id}: {err}; backup unusable too: {e}")),
+            })?;
             recovery = Some(Recovery::FromBackup { kept_as });
             p
         }
@@ -266,9 +276,7 @@ pub fn parse_project(json: &str) -> Result<Project> {
             .ok_or_else(|| Error::InvalidProject("schemaVersion is not a number".into()))?,
     };
     if version > SCHEMA_VERSION {
-        return Err(Error::InvalidProject(format!(
-            "schemaVersion {version} is newer than this app ({SCHEMA_VERSION})"
-        )));
+        return Err(Error::NewerSchema { found: version, supported: SCHEMA_VERSION });
     }
     while version < SCHEMA_VERSION {
         MIGRATIONS[version as usize](&mut value)?;
@@ -294,12 +302,31 @@ pub fn parse_project(json: &str) -> Result<Project> {
 
 /// `MIGRATIONS[n]` turns schema n into n + 1, on raw JSON so old shapes never
 /// need Rust types. Bumping `model::SCHEMA_VERSION` means appending one here.
-const MIGRATIONS: [fn(&mut Value) -> Result<()>; SCHEMA_VERSION as usize] = [migrate_v0_to_v1];
+const MIGRATIONS: [fn(&mut Value) -> Result<()>; SCHEMA_VERSION as usize] = [migrate_v0_to_v1, migrate_v1_to_v2];
 
 /// v0 (pre-release): no `schemaVersion`, no `name`.
 fn migrate_v0_to_v1(value: &mut Value) -> Result<()> {
     let obj = value.as_object_mut().ok_or_else(|| Error::InvalidProject("top level is not an object".into()))?;
     obj.entry("name").or_insert_with(|| Value::from("Untitled"));
+    Ok(())
+}
+
+/// v1 (Phase 0, Slice A): no `locked`/`hidden` on layers; text has no
+/// `weight`, `outline` or `shadow`. Fields already present are kept, and a
+/// malformed shape is left for serde to reject.
+fn migrate_v1_to_v2(value: &mut Value) -> Result<()> {
+    let Some(layers) = value.get_mut("layers").and_then(Value::as_array_mut) else { return Ok(()) };
+    for layer in layers.iter_mut().filter_map(Value::as_object_mut) {
+        layer.entry("locked").or_insert(Value::Bool(false));
+        layer.entry("hidden").or_insert(Value::Bool(false));
+        if let Some(kind) = layer.get_mut("kind").and_then(Value::as_object_mut)
+            && kind.get("type").and_then(Value::as_str) == Some("text")
+        {
+            kind.entry("weight").or_insert_with(|| Value::from(DEFAULT_TEXT_WEIGHT));
+            kind.entry("outline").or_insert(Value::Null);
+            kind.entry("shadow").or_insert(Value::Null);
+        }
+    }
     Ok(())
 }
 
@@ -331,6 +358,16 @@ pub fn validate(project: &Project) -> Result<()> {
             LayerKind::Text { font_size, line_height, .. } if !(font_size.is_finite() && line_height.is_finite()) => {
                 return bad(format!("layer {}: non-finite text metrics", layer.id));
             }
+            LayerKind::Text { weight, .. } if !(1..=1000).contains(weight) => {
+                return bad(format!("layer {}: text weight {weight} outside 1..=1000", layer.id));
+            }
+            // Lenient on size: the renderer clamps the outline width.
+            LayerKind::Text { outline: Some(o), .. } if !(o.width.is_finite() && o.width >= 0.0) => {
+                return bad(format!("layer {}: text outline width {} is not finite and >= 0", layer.id, o.width));
+            }
+            LayerKind::Text { shadow: Some(sh), .. } if !(sh.dx.is_finite() && sh.dy.is_finite()) => {
+                return bad(format!("layer {}: non-finite text shadow offset", layer.id));
+            }
             _ => {}
         }
         if matches!(&layer.mask, Some(Mask::RoundedRect { radius }) if !radius.is_finite()) {
@@ -354,7 +391,8 @@ fn load(path: &Path) -> Result<Project> {
 enum OnDisk {
     /// Parsed from `file`, whose mtime is `modified_ms`.
     Readable { project: Project, file: &'static str, modified_ms: u64 },
-    /// Project files exist but none parses; `modified_ms` of the newest.
+    /// Project files exist but none parses (or one is from a newer app);
+    /// `modified_ms` of the newest.
     Damaged { modified_ms: u64 },
     /// None of the project files exists: not a project directory.
     Missing,
@@ -362,7 +400,8 @@ enum OnDisk {
 
 /// Read-only twin of `open_project`'s choice of file: project.json, else
 /// the .tmp when project.json is missing (a crash between the renames of
-/// `save_project`), else .bak.
+/// `save_project`), else .bak. A file from a newer app stops the search
+/// (the project then reads as `Damaged`), as it stops `open_project`.
 fn read_on_disk(dir: &Path) -> Result<OnDisk> {
     let tmp_counts = !dir.join(PROJECT_FILE).exists();
     let mut newest = None;
@@ -379,6 +418,11 @@ fn read_on_disk(dir: &Path) -> Result<OnDisk> {
         newest = newest.max(Some(modified_ms));
         match load(&path) {
             Ok(project) => return Ok(OnDisk::Readable { project, file, modified_ms }),
+            // Like `open_project`: an older .bak does not stand in for a newer file.
+            Err(e @ Error::NewerSchema { .. }) => {
+                log::warn!(target: "CarouselStudio", "read {}: {e}", path.display());
+                break;
+            }
             Err(e) => log::warn!(target: "CarouselStudio", "read {}: {e}", path.display()),
         }
     }

@@ -1,12 +1,12 @@
 // Mirrors the serde JSON of carousel-core exactly (model.rs, geometry.rs,
-// import.rs, export.rs, store.rs, gc.rs). Keys are the core's, not ours:
+// import.rs, export.rs, store.rs, gc.rs, text.rs). Keys are the core's, not ours:
 // change a name here only when the Rust side changed it.
 // `crates/carousel-wasm` tests that `sample-project.json` parses as a core
 // `Project`, so a drift between this file and model.rs fails `cargo test`.
 
 // ---- model.rs ---------------------------------------------------------------
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const MIN_SLIDES = 2;
 export const MAX_SLIDES = 20;
 
@@ -42,6 +42,10 @@ export interface Layer {
   blend: BlendMode;
   /** Clip in the layer's local box (0..width, 0..height). */
   mask: Mask | null;
+  /** Editor only: canvas taps and pinches pass through it; selectable from the Layers sheet. */
+  locked: boolean;
+  /** Drawn nowhere (export, thumbnails, editor, strip, preview) and not hittable. */
+  hidden: boolean;
 }
 
 export interface ImageKind {
@@ -63,6 +67,24 @@ export interface TextKind {
   lineHeight: number;
   color: Rgba8;
   align: TextAlign;
+  /** CSS-style weight, 1..=1000 (400 regular, 700 bold). */
+  weight: number;
+  outline: TextOutline | null;
+  shadow: TextShadow | null;
+}
+
+/** Stroke around the glyphs, inside the layer box. */
+export interface TextOutline {
+  /** World px. */
+  width: number;
+  color: Rgba8;
+}
+
+/** A hard (unblurred) copy of the glyphs, offset by `dx, dy` world px. */
+export interface TextShadow {
+  dx: number;
+  dy: number;
+  color: Rgba8;
 }
 
 export interface ShapeKind {
@@ -141,6 +163,50 @@ export interface SnapResult {
   dy: number;
   /** Every target hit at the chosen offset (empty: no snap). */
   guides: SnapGuide[];
+}
+
+/** Seam Safe (Slice B, B6): a seam between slides, or the edge of the canvas. */
+export type CutKind = "seam" | "canvasEdge";
+
+/** A line a layer's box crosses: `"x"` = vertical at `x = pos` (world px). */
+export interface Cut {
+  kind: CutKind;
+  axis: SnapAxis;
+  pos: number;
+}
+
+/** Move the layer's centre by `dx, dy` (world px). */
+export interface Nudge {
+  dx: number;
+  dy: number;
+}
+
+/** `cut_check`: what the box crosses, and the smallest move off them (null: none fits). */
+export interface CutCheck {
+  cuts: Cut[];
+  fix: Nudge | null;
+}
+
+/** `text_cut_issues`: one visible text layer with at least one cut. */
+export interface LayerCuts {
+  layerId: string;
+  cuts: Cut[];
+  fix: Nudge | null;
+}
+
+// ---- text.rs ----------------------------------------------------------------
+
+/** A bundled font family and the weights it ships (`list_fonts`). */
+export interface FontFamily {
+  family: string;
+  weights: number[];
+}
+
+/** `fit_text_box`: the box size the text needs, in world px. */
+export interface TextFit {
+  width: number;
+  height: number;
+  lines: number;
 }
 
 // ---- import.rs --------------------------------------------------------------
@@ -225,6 +291,8 @@ export interface GcReport {
   exportsDeleted: number;
   /** Project thumbnails whose project folder is gone. */
   thumbnailsDeleted: number;
+  /** Text preview PNGs (`<cache>/text`), all swept at startup. */
+  textPreviewsDeleted: number;
   bytesFreed: number;
 }
 

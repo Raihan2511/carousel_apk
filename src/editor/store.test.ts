@@ -16,12 +16,14 @@ function layer(id: string): Layer {
     opacity: 1,
     blend: "normal",
     mask: null,
+    locked: false,
+    hidden: false,
   };
 }
 
 function project(id: string, layers: Layer[] = []): Project {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id,
     name: id,
     aspect: "portrait4x5",

@@ -7,3 +7,7 @@ Used by the P3 → sRGB colour test in `src/color.rs`. No image files live here:
 generated at runtime by the tests.
 
 SHA-256: `cdb9ed06df5cc3be0c24f097407a490daee8ffce764fa8ff1dd66c8b5a591eb7`
+
+`v1_project.json` is `fixtures/projects/text.json` exactly as Slice A wrote it (schemaVersion 1: no
+`locked`/`hidden`, no text `weight`/`outline`/`shadow`). Never regenerate it: `tests/migration.rs`
+checks it migrates to, and renders exactly like, today's `text.json`.

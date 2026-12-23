@@ -251,8 +251,8 @@ fn crosses_a_seam(project: &Project) -> bool {
 }
 
 /// `<dir>/<assetId>.png`, decoded once, resized down to the requested size
-/// (never up). Kept in step with the copy in `examples/render_fixture.rs`;
-/// also records every request.
+/// (never up). Kept in step with the copies in `examples/render_fixture.rs`
+/// and `tests/migration.rs`; also records every request.
 struct DirImages {
     dir: PathBuf,
     decoded: Mutex<HashMap<AssetId, Arc<image::RgbaImage>>>,

@@ -35,6 +35,8 @@ export function imageLayer(
     opacity: 1,
     blend: "normal",
     mask: null,
+    locked: false,
+    hidden: false,
   };
 }
 

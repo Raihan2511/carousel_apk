@@ -50,7 +50,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 
 /// `<dir>/<assetId>.png`, decoded once, resized down to the requested size
-/// (never up). Kept in step with the copy in `tests/seam.rs`.
+/// (never up). Kept in step with the copies in `tests/seam.rs` and
+/// `tests/migration.rs`.
 struct DirImages {
     dir: PathBuf,
     decoded: Mutex<HashMap<AssetId, Arc<image::RgbaImage>>>,

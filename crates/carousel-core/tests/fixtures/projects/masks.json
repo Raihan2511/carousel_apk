@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "masks",
   "name": "Masks across seams",
   "aspect": "portrait4x5",
@@ -39,7 +39,9 @@
       "mask": {
         "type": "roundedRect",
         "radius": 160.0
-      }
+      },
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "gradient-ellipse",
@@ -68,7 +70,9 @@
       "blend": "normal",
       "mask": {
         "type": "ellipse"
-      }
+      },
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "marker-rounded-rot-25",
@@ -98,7 +102,9 @@
       "mask": {
         "type": "roundedRect",
         "radius": 60.0
-      }
+      },
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "checker-triangle",
@@ -147,7 +153,9 @@
             "op": "close"
           }
         ]
-      }
+      },
+      "locked": false,
+      "hidden": false
     },
     {
       "id": "ellipse-screen",
@@ -172,7 +180,9 @@
       },
       "opacity": 0.6,
       "blend": "screen",
-      "mask": null
+      "mask": null,
+      "locked": false,
+      "hidden": false
     }
   ]
 }

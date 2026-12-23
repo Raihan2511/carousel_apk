@@ -8,7 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use carousel_core::Error;
 use carousel_core::model::{
-    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Rgba8, SCHEMA_VERSION, Transform,
+    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Rgba8, SCHEMA_VERSION, TextAlign, TextOutline,
+    TextShadow, Transform,
 };
 use carousel_core::platform::AppDirs;
 use carousel_core::store::{
@@ -42,6 +43,8 @@ fn project(id: &str, name: &str) -> Project {
         opacity: 0.8,
         blend: BlendMode::Normal,
         mask: None,
+        locked: false,
+        hidden: false,
     });
     p
 }
@@ -72,7 +75,7 @@ fn save_open_close_round_trip() {
     close_project(&dirs, "p1").unwrap(); // idempotent
     // JSON is camelCase for the TypeScript side.
     let json = fs::read_to_string(dir_of(&dirs, "p1").join("project.json")).unwrap();
-    assert!(json.contains("\"schemaVersion\": 1") && json.contains("\"slideCount\": 3"), "{json}");
+    assert!(json.contains("\"schemaVersion\": 2") && json.contains("\"slideCount\": 3"), "{json}");
 }
 
 #[test]
@@ -108,6 +111,42 @@ fn invalid_project_is_never_written() {
     p.id = "../escape".into();
     assert!(save_project(&dirs, &p).is_err());
     assert!(!dirs.projects().exists() || names(&dirs.projects()).is_empty());
+}
+
+#[test]
+fn text_style_fields_are_validated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let text = |weight: u16, outline: Option<TextOutline>, shadow: Option<TextShadow>| {
+        let mut p = project("p1", "x");
+        p.layers[0].kind = LayerKind::Text {
+            text: "Hi".into(),
+            font: "Inter".into(),
+            font_size: 96.0,
+            line_height: 1.2,
+            color: Rgba8::BLACK,
+            align: TextAlign::Left,
+            weight,
+            outline,
+            shadow,
+        };
+        p
+    };
+    let outline = |width: f32| Some(TextOutline { width, color: Rgba8::WHITE });
+    let shadow = |dx: f32, dy: f32| Some(TextShadow { dx, dy, color: Rgba8::BLACK });
+    for ok in [text(1, None, None), text(1000, outline(0.0), shadow(-8.0, 8.0)), text(700, outline(500.0), None)] {
+        save_project(&dirs, &ok).unwrap();
+    }
+    for bad in [
+        text(0, None, None),
+        text(1001, None, None),
+        text(400, outline(-1.0), None),
+        text(400, outline(f32::NAN), None),
+        text(400, None, shadow(f32::INFINITY, 0.0)),
+        text(400, None, shadow(0.0, f32::NAN)),
+    ] {
+        assert!(matches!(save_project(&dirs, &bad), Err(Error::InvalidProject(_))), "{:?}", bad.layers[0].kind);
+    }
 }
 
 #[test]
@@ -206,8 +245,9 @@ fn v0_project_is_migrated() {
     // Current files parse unchanged; files from a newer app are refused.
     let current = serde_json::to_string(&project("p", "kept")).unwrap();
     assert_eq!(parse_project(&current).unwrap().name, "kept");
-    let future = current.replace("\"schemaVersion\":1", "\"schemaVersion\":2");
-    assert!(matches!(parse_project(&future), Err(Error::InvalidProject(m)) if m.contains("newer")));
+    let future = current.replace("\"schemaVersion\":2", "\"schemaVersion\":3");
+    assert_ne!(future, current);
+    assert!(matches!(parse_project(&future), Err(Error::NewerSchema { found: 3, supported: SCHEMA_VERSION })));
     assert!(parse_project("[]").is_err());
     assert!(parse_project("").is_err());
 }

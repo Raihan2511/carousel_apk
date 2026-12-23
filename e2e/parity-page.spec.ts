@@ -26,7 +26,7 @@ function solidPng(w: number, h: number, rgb: readonly number[]): string {
   return `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`;
 }
 
-const base = { opacity: 1, blend: "normal" as const, mask: null };
+const base = { opacity: 1, blend: "normal" as const, mask: null, locked: false, hidden: false };
 const layers: Layer[] = [
   // Straddles the seam between slide 0 and 1.
   { id: "red", kind: { type: "shape", shape: "rect", fill: { r: 255, g: 0, b: 0, a: 255 } }, transform: tr(1080, 540, 200, 100), ...base },
@@ -50,7 +50,7 @@ const layers: Layer[] = [
 ];
 
 const project: Project = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: "smoke",
   name: "smoke",
   aspect: "square",

@@ -69,6 +69,8 @@ fn project_using(pid: &str, assets: &[u32]) -> Project {
             opacity: 1.0,
             blend: BlendMode::Normal,
             mask: None,
+            locked: false,
+            hidden: false,
         });
     }
     p

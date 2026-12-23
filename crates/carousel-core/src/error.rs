@@ -14,6 +14,9 @@ pub enum Error {
     Color(String),
     #[error("project file invalid: {0}")]
     InvalidProject(String),
+    /// Saved by a newer app. Not corrupt: never replaced by its backup.
+    #[error("project file is from a newer app (schemaVersion {found}, this app reads up to {supported})")]
+    NewerSchema { found: u32, supported: u32 },
     #[error("asset missing: {0}")]
     MissingAsset(String),
     #[error("render failed: {0}")]

@@ -8,7 +8,7 @@ import sampleJson from "./sample-project.json";
 import type { Layer, Project } from "./types";
 
 const SAMPLE: Project = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: "sample-project",
   name: "Sample",
   aspect: "portrait4x5",
@@ -28,6 +28,8 @@ const SAMPLE: Project = {
       opacity: 1,
       blend: "normal",
       mask: { type: "roundedRect", radius: 48 },
+      locked: false,
+      hidden: false,
     },
     {
       id: "img-plain",
@@ -42,6 +44,8 @@ const SAMPLE: Project = {
       opacity: 0.75,
       blend: "multiply",
       mask: null,
+      locked: false,
+      hidden: false,
     },
     {
       id: "txt-1",
@@ -53,11 +57,16 @@ const SAMPLE: Project = {
         lineHeight: 1.25,
         color: { r: 20, g: 20, b: 20, a: 255 },
         align: "center",
+        weight: 700,
+        outline: { width: 6, color: { r: 255, g: 255, b: 255, a: 255 } },
+        shadow: { dx: 4, dy: 6, color: { r: 0, g: 0, b: 0, a: 128 } },
       },
       transform: { cx: 1620, cy: 1150, width: 1400, height: 260, rotationDeg: -4, flipX: false, flipY: false },
       opacity: 1,
       blend: "screen",
       mask: { type: "rect" },
+      locked: false,
+      hidden: false,
     },
     {
       id: "shape-ellipse",
@@ -66,6 +75,8 @@ const SAMPLE: Project = {
       opacity: 0.5,
       blend: "overlay",
       mask: { type: "ellipse" },
+      locked: true,
+      hidden: false,
     },
     {
       id: "shape-rect",
@@ -82,6 +93,8 @@ const SAMPLE: Project = {
           { op: "close" },
         ],
       },
+      locked: false,
+      hidden: false,
     },
   ],
 };

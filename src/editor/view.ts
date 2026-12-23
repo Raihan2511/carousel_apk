@@ -10,7 +10,7 @@
 import { create } from "zustand";
 
 import { worldSize } from "../core/geometry";
-import type { Aspect, Matrix, Rect } from "../core/types";
+import { type Aspect, type Matrix, type Rect, SCHEMA_VERSION } from "../core/types";
 
 export interface View {
   scale: number;
@@ -43,7 +43,7 @@ export function slideSize(aspect: Aspect): [number, number] {
   let s = slideSizes.get(aspect);
   if (!s) {
     s = worldSize({
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       id: "",
       name: "",
       aspect,

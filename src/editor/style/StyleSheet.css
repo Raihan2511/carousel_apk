@@ -1,0 +1,225 @@
+/* The photo Style sheet (StyleSheet.tsx). Colours and sizes come from theme.css.
+   Compact like the text sheet, so the photo stays in view: at most 45 % of the
+   screen, the same height on every tab (the slide above does not jump). */
+
+.sheet.style-sheet {
+  max-height: max(45vh, 260px);
+}
+
+.style-sheet .sheet-body {
+  padding-bottom: var(--space-2);
+}
+
+.style-sheet .sheet-header {
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.btn.style-sheet-done {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* One tab per group; only that group shows. */
+.style-tabs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.style-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 var(--space-1);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.style-tab.selected {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.style-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Tall enough for the frame tab (styles, colours, size), so the tabs share a height. */
+.style-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 188px;
+  margin-top: var(--space-2);
+}
+
+/* A row scrolls sideways to the screen edges, never wraps. */
+.style-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* The sheet's padding, so the row scrolls to the screen edge. */
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4);
+}
+
+.style-chips::-webkit-scrollbar {
+  display: none;
+}
+
+/* An icon (or a thumbnail) over its name. */
+.style-chip {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 60px;
+  padding: var(--space-1) var(--space-1) 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.style-chip.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.style-chip:focus-visible,
+.style-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.style-chip-label {
+  font-size: var(--font-size-s);
+  white-space: nowrap;
+}
+
+.style-icon {
+  display: block;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+
+.style-icon-shape {
+  fill: currentColor;
+  opacity: 0.85;
+}
+
+/* None: the plain photo box, as an outline. */
+.style-icon-shape.none {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  opacity: 0.7;
+}
+
+.style-icon-photo {
+  fill: var(--text-muted);
+  opacity: 0.55;
+}
+
+.style-thumb {
+  display: block;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--surface-3);
+}
+
+/* Still being rendered. */
+.style-thumb[aria-busy="true"] {
+  animation: style-thumb-wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes style-thumb-wait {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.style-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.style-swatch {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.style-swatch.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+
+.style-swatch:disabled,
+.style-slider input:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.style-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+
+.style-slider-label {
+  flex: none;
+  min-width: 4.5em;
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+}
+
+/* The slider takes the finger itself: a drag never scrolls the sheet (one step per drag). */
+.style-slider input {
+  flex: 1 1 auto;
+  accent-color: var(--accent);
+  touch-action: none;
+}
+
+.style-slider-value {
+  flex: none;
+  min-width: 4ch;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .style-thumb[aria-busy="true"] {
+    animation: none;
+  }
+}

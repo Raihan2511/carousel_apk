@@ -1,6 +1,7 @@
 // Words on the Projects screen: card subtitles and project-name checks.
 
 import { MAX_NAME_CHARS, type ProjectSummary } from "../core/types";
+import { ASPECT_RATIO } from "./aspects";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -16,9 +17,16 @@ export function formatAgo(ms: number, now: number): string {
   return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** "3 slides · edited 2 h ago". */
-export function cardSubtitle(p: ProjectSummary, now: number): string {
-  return `${p.slideCount} ${p.slideCount === 1 ? "slide" : "slides"} · edited ${formatAgo(p.modifiedMs, now)}`;
+/**
+ * The card's two subtitle lines: ["3 slides · 3:4", "edited 2 h ago"]. Two
+ * lines because half a 360 px screen, less the ⋮ button, fits about 15
+ * characters of small text.
+ */
+export function cardSubtitle(p: ProjectSummary, now: number): [string, string] {
+  return [
+    `${p.slideCount} ${p.slideCount === 1 ? "slide" : "slides"} · ${ASPECT_RATIO[p.aspect].join(":")}`,
+    `edited ${formatAgo(p.modifiedMs, now)}`,
+  ];
 }
 
 // Rust `char::is_control`: Unicode category Cc.

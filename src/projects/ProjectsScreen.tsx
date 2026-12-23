@@ -1,5 +1,5 @@
 // Projects: every carousel as a card (slide 1's thumbnail in the project's
-// own aspect, name, "3 slides · edited 2 h ago"), newest first. Tap opens it;
+// own aspect, name, "3 slides · 3:4" / "edited 2 h ago"), newest first. Tap opens it;
 // long-press or ⋮ opens Rename / Duplicate / Delete. Delete hides the card at
 // once and offers Undo for 5 s (see projects.ts). A damaged project says
 // "Can't open" and only offers Delete.
@@ -142,10 +142,12 @@ function ProjectCard({
         {project.damaged && <span className="thumb-badge">Can't open</span>}
       </div>
       <div className="project-meta">
-        <div className="project-text">
-          <div className="project-name">{project.name}</div>
-          <div className="project-sub">{project.damaged ? "Can't open" : cardSubtitle(project, now)}</div>
-        </div>
+        <div className="project-name">{project.name}</div>
+        {(project.damaged ? ["Can't open"] : cardSubtitle(project, now)).map((line) => (
+          <div key={line} className="project-sub">
+            {line}
+          </div>
+        ))}
         <IconButton
           icon="more"
           label={`More for ${project.name}`}

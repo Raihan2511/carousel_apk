@@ -270,19 +270,19 @@
   opacity: 0.6;
 }
 
+/* Name and ⋮ share the first row; the subtitle lines get the card's full
+   width below, so "10 slides · 3:4" / "edited 2 h ago" fit at 360 px. */
 .project-meta {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   min-width: 0;
-  padding: var(--space-2) 0 var(--space-2) var(--space-3);
-}
-
-.project-text {
-  flex: 1 1 auto;
-  min-width: 0;
+  padding: 0 0 var(--space-2) var(--space-3);
 }
 
 .project-name {
+  grid-column: 1;
+  grid-row: 1;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -290,11 +290,12 @@
 }
 
 .project-sub {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  grid-column: 1 / -1;
+  padding-right: var(--space-3);
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: var(--font-size-s);
+  line-height: 1.35;
 }
 
 .project-card.damaged .project-sub {
@@ -302,7 +303,8 @@
 }
 
 .project-more {
-  flex: none;
+  grid-column: 2;
+  grid-row: 1;
   color: var(--text-muted);
 }
 
@@ -488,6 +490,9 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding: var(--space-2) var(--space-4) var(--space-3);
+  /* Snap to the padding edge, not the strip's border: with no scroll-padding
+     the first slide snaps to x = 0 and its left edge is cut. */
+  scroll-padding-inline: var(--space-4);
   scroll-snap-type: x proximity;
 }
 

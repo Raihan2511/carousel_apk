@@ -153,9 +153,14 @@ describe("card words and names", () => {
     expect(formatAgo(now - 5 * 60_000, now)).toBe("5 min ago");
     expect(formatAgo(now - 2 * 3_600_000 - 1, now)).toBe("2 h ago");
     expect(formatAgo(now - 3 * 86_400_000, now)).toBe("3 d ago");
-    expect(cardSubtitle(summary("p1", { slideCount: 10, modifiedMs: now - 7_200_000 }), now)).toBe(
-      "10 slides · edited 2 h ago",
-    );
+    expect(cardSubtitle(summary("p1", { slideCount: 10, modifiedMs: now - 7_200_000 }), now)).toEqual([
+      "10 slides · 3:4",
+      "edited 2 h ago",
+    ]);
+    expect(cardSubtitle(summary("p2", { slideCount: 1, aspect: "square", modifiedMs: now }), now)).toEqual([
+      "1 slide · 1:1",
+      "edited just now",
+    ]);
   });
 
   it("checks names like the core does", async () => {

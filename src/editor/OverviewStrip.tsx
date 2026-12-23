@@ -6,6 +6,8 @@
 // reuses whatever bitmaps the canvas already has and never asks the core for
 // a text render. The panorama is painted into an offscreen canvas only when
 // the project or a bitmap changes; a pan only repaints the frame over it.
+// While a gesture edits the project every frame, the panorama follows at most
+// every PANORAMA_GESTURE_MS, and once more when the gesture ends.
 
 import { useGesture } from "@use-gesture/react";
 import { useEffect, useMemo, useRef } from "react";
@@ -15,6 +17,7 @@ import { useElementSize } from "./Canvas";
 import { drawBackground, drawLayer, type DrawSources } from "./draw";
 import type { PreviewSources } from "./previewSources";
 import { useEditor } from "./store";
+import { PANORAMA_GESTURE_MS, repaintDelay } from "./throttle";
 import { type Box, clampView, fitWorld, screenToWorld, slideSize, useView, type View, viewMatrix, visibleWorld } from "./view";
 import "./canvas.css";
 
@@ -110,6 +113,9 @@ export function OverviewStrip({ sources }: { sources: PreviewSources }) {
   const pano = useRef<HTMLCanvasElement | null>(null);
   const panoDirty = useRef(true);
   const frame = useRef(0);
+  /** When the panorama was last painted (performance.now()), and a held-back repaint. */
+  const panoAt = useRef(-Infinity);
+  const panoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const request = (panorama: boolean) => {
     if (panorama) panoDirty.current = true;
@@ -135,6 +141,7 @@ export function OverviewStrip({ sources }: { sources: PreviewSources }) {
       }
       if (panoDirty.current) {
         panoDirty.current = false;
+        panoAt.current = performance.now();
         const pctx = pc.getContext("2d");
         if (pctx) paintPanorama(pctx, dpr, p);
       }
@@ -142,7 +149,32 @@ export function OverviewStrip({ sources }: { sources: PreviewSources }) {
     });
   };
 
-  useEffect(() => request(true), [project, layout, stripSources]);
+  /** The project changed: repaint the panorama now, or later during a gesture. */
+  const projectChanged = () => {
+    const wait = repaintDelay(performance.now(), panoAt.current, useEditor.getState().gestureActive, PANORAMA_GESTURE_MS);
+    if (wait > 0) {
+      // One held-back repaint at a time; it draws whatever the project is by then.
+      panoTimer.current ??= setTimeout(() => {
+        panoTimer.current = undefined;
+        request(true);
+      }, wait);
+      return;
+    }
+    clearTimeout(panoTimer.current);
+    panoTimer.current = undefined;
+    request(true);
+  };
+
+  useEffect(() => projectChanged(), [project]);
+  useEffect(() => request(true), [layout, stripSources]);
+  // The gesture's last state, drawn at once rather than up to an interval late.
+  useEffect(
+    () =>
+      useEditor.subscribe((s, prev) => {
+        if (prev.gestureActive && !s.gestureActive) projectChanged();
+      }),
+    [],
+  );
   useEffect(() => sources.addLoadListener(() => request(true)), [sources]);
   useEffect(
     () =>
@@ -155,6 +187,8 @@ export function OverviewStrip({ sources }: { sources: PreviewSources }) {
     () => () => {
       cancelAnimationFrame(frame.current);
       frame.current = 0;
+      clearTimeout(panoTimer.current);
+      panoTimer.current = undefined;
       // Free the offscreen bitmap now rather than at the next GC.
       if (pano.current) pano.current.width = pano.current.height = 0;
       pano.current = null;

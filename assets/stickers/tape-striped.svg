@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 48" width="160" height="48" color="#f28c8c">
+  <defs><clipPath id="tape"><path d="M6 4 L154 4 L150 10 L156 16 L150 22 L156 28 L150 34 L156 40 L154 44 L6 44 L10 38 L4 32 L10 26 L4 20 L10 14 L4 8 Z"/></clipPath></defs>
+  <path d="M6 4 L154 4 L150 10 L156 16 L150 22 L156 28 L150 34 L156 40 L154 44 L6 44 L10 38 L4 32 L10 26 L4 20 L10 14 L4 8 Z" fill="#fbf3e4" fill-opacity="0.85"/>
+  <path d=" M4 0 L16 0 L-8 48 L-20 48 Z M28 0 L40 0 L16 48 L4 48 Z M52 0 L64 0 L40 48 L28 48 Z M76 0 L88 0 L64 48 L52 48 Z M100 0 L112 0 L88 48 L76 48 Z M124 0 L136 0 L112 48 L100 48 Z M148 0 L160 0 L136 48 L124 48 Z M172 0 L184 0 L160 48 L148 48 Z" fill="currentColor" fill-opacity="0.7" clip-path="url(#tape)"/>
+</svg>

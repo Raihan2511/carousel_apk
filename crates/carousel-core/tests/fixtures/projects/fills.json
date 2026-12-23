@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 3,
+  "id": "fills",
+  "name": "Fills across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 255,
+    "g": 255,
+    "b": 255,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "bg-linear",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "linear",
+          "from": {
+            "r": 247,
+            "g": 214,
+            "b": 170,
+            "a": 255
+          },
+          "to": {
+            "r": 126,
+            "g": 170,
+            "b": 214,
+            "a": 255
+          },
+          "angleDeg": 20.0
+        }
+      },
+      "transform": {
+        "cx": 1620.0,
+        "cy": 675.0,
+        "width": 3240.0,
+        "height": 1350.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "marker-plain",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 540.0,
+        "cy": 400.0,
+        "width": 600.0,
+        "height": 450.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "radial-seam-1",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "radial",
+          "inner": {
+            "r": 255,
+            "g": 245,
+            "b": 200,
+            "a": 255
+          },
+          "outer": {
+            "r": 210,
+            "g": 120,
+            "b": 90,
+            "a": 255
+          }
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 950.0,
+        "width": 700.0,
+        "height": 600.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "paper-rot4",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "paper",
+          "base": {
+            "r": 240,
+            "g": 234,
+            "b": 220,
+            "a": 255
+          },
+          "seed": 7
+        }
+      },
+      "transform": {
+        "cx": 2700.0,
+        "cy": 420.0,
+        "width": 800.0,
+        "height": 600.0,
+        "rotationDeg": 4.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "grain-seam-2",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "grain",
+          "base": {
+            "r": 70,
+            "g": 80,
+            "b": 100,
+            "a": 255
+          },
+          "amount": 0.5,
+          "seed": 11
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 1050.0,
+        "width": 600.0,
+        "height": 400.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    }
+  ]
+}

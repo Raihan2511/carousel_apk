@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 3,
+  "id": "collage",
+  "name": "Collage layouts across a seam",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 250,
+    "g": 246,
+    "b": 240,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "scene-top",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.0,
+          "y": 0.08333333333333337,
+          "w": 1.0,
+          "h": 0.8333333333333333
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 540.0,
+        "cy": 355.5,
+        "width": 984.0,
+        "height": 615.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "marker-bottom",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.08333333333333337,
+          "w": 1.0,
+          "h": 0.8333333333333333
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 540.0,
+        "cy": 994.5,
+        "width": 984.0,
+        "height": 615.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "gradient-bridge-rounded",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.29904306220095694,
+          "y": 0.0,
+          "w": 0.4019138755980861,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 675.0,
+        "width": 1008.0,
+        "height": 1254.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 96.0
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "checker-arch",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.29904306220095694,
+          "y": 0.0,
+          "w": 0.4019138755980861,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1380.0,
+        "cy": 675.0,
+        "width": 504.0,
+        "height": 1254.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "arch"
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "scene-blob",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.3492822966507177,
+          "y": 0.0,
+          "w": 0.3014354066985646,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2940.0,
+        "cy": 675.0,
+        "width": 504.0,
+        "height": 1254.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "blob",
+        "variant": 1
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    }
+  ]
+}

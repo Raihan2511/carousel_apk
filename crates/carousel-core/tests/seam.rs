@@ -25,7 +25,20 @@ use carousel_core::text::FontSet;
 use carousel_core::{Error, Result};
 
 /// Fixtures with committed expected renders.
-const EXPECTED: &[&str] = &["transforms", "crop", "masks", "text", "portrait3x4", "hidden", "text_styles"];
+const EXPECTED: &[&str] = &[
+    "transforms",
+    "crop",
+    "masks",
+    "text",
+    "portrait3x4",
+    "hidden",
+    "text_styles",
+    "collage",
+    "frames",
+    "fills",
+    "stickers",
+    "filters",
+];
 
 /// PNG is lossless, so this only absorbs cross-architecture float rounding.
 const EXPECTED_TOLERANCE: u8 = 1;
@@ -159,9 +172,8 @@ fn a_slide_decodes_only_its_own_layers_at_the_required_size() {
             let want: BTreeSet<(String, u32, u32)> = geometry::layers_on_slide(&project, i)
                 .into_iter()
                 .filter_map(|l| match &project.layers[l].kind {
-                    LayerKind::Image { asset, src_width, src_height, crop } => {
-                        let (w, h) =
-                            geometry::required_decode_size(&project.layers[l].transform, crop, *src_width, *src_height);
+                    LayerKind::Image { asset, .. } => {
+                        let (w, h) = geometry::layer_decode_size(&project.layers[l])?;
                         Some((asset.0.clone(), w, h))
                     }
                     _ => None,
@@ -171,6 +183,35 @@ fn a_slide_decodes_only_its_own_layers_at_the_required_size() {
             assert_eq!(got, want, "{name} slide {i}");
         }
     }
+}
+
+/// P4: a blurred background covering the canvas is decoded at its blur
+/// source size, well below what its box would need sharp.
+#[test]
+fn a_blurred_image_decodes_below_its_required_size() {
+    let fonts = FontSet::bundled();
+    let images = DirImages::new(fixtures().join("images"));
+    let (_, project) = load_projects().into_iter().find(|(n, _)| n == "filters").expect("filters fixture");
+    let (layer, asset, required, blur_size) = project
+        .layers
+        .iter()
+        .find_map(|l| match &l.kind {
+            LayerKind::Image { asset, src_width, src_height, crop, adjust: Some(a) } if a.blur > 0.0 => Some((
+                l,
+                asset,
+                geometry::required_decode_size(&l.transform, crop, *src_width, *src_height),
+                geometry::blur_source_size(*src_width, *src_height, a.blur),
+            )),
+            _ => None,
+        })
+        .expect("filters fixture has a blurred image");
+    let decode = geometry::layer_decode_size(layer).unwrap();
+    assert_eq!(decode, blur_size, "{}", layer.id);
+    assert!(decode.0 < required.0 && decode.1 < required.1, "{}: decodes {decode:?}, needs {required:?} sharp", layer.id);
+    render_slide(&project, 0, &images, &fonts).unwrap();
+    let requests = images.requests.lock().unwrap();
+    assert!(requests.contains(&(asset.0.clone(), decode.0, decode.1)), "{}: requests {requests:?}", layer.id);
+    assert!(!requests.contains(&(asset.0.clone(), required.0, required.1)), "{}: decoded sharp size", layer.id);
 }
 
 #[test]

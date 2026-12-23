@@ -13,11 +13,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use carousel_core::geometry::PathCmd;
+use carousel_core::crop::cover_crop;
+use carousel_core::geometry::{PathCmd, Rect};
+use carousel_core::layout::layout_cells;
 use carousel_core::model::{
-    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Mask, Project, Rgba8, ShapeKind, TextAlign, TextOutline,
-    TextShadow, Transform,
+    Aspect, AssetId, BlendMode, CropRect, Fill, FilterId, Frame, FrameStyle, ImageAdjust, Layer, LayerKind, Mask,
+    Project, Rgba8, ShapeKind, TextAlign, TextOutline, TextShadow, Transform,
 };
+use carousel_core::stickers::sticker_info;
 use carousel_core::text::{FontSet, fit_text_box};
 use image::{ImageEncoder, Rgba, RgbaImage};
 
@@ -32,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let checker = write_png(&dir, &checkerboard())?;
     let gradient = write_png(&dir, &gradient())?;
     let marker = write_png(&dir, &marker())?;
+    let scene = write_png(&dir, &scene())?;
 
     for project in [
         transforms(&checker, &gradient, &marker),
@@ -41,6 +45,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         portrait_3x4(&checker, &gradient, &marker),
         hidden(&marker),
         text_styles(&FontSet::bundled())?,
+        collage(&checker, &gradient, &marker, &scene)?,
+        frames(&checker, &gradient, &marker, &scene),
+        fills(&marker),
+        stickers(&marker),
+        filters(&checker, &marker, &scene),
     ] {
         let path = dir.join("projects").join(format!("{}.json", project.id));
         fs::write(&path, serde_json::to_string_pretty(&project)? + "\n")?;
@@ -78,6 +87,30 @@ fn marker() -> RgbaImage {
         (true, _, _, true) => Rgba([0, 0, 255, 255]),
         (_, true, _, true) => Rgba([255, 0, 255, 255]),
         _ => Rgba([128, 128, 128, 255]),
+    })
+}
+
+/// 960×720 landscape (sky, sun, two hills) from integer maths only, so the
+/// bytes and the asset id are the same on every machine. Mostly smooth, so
+/// filters show and T3 has flat pixels to compare; larger than a blurred
+/// photo's source size at blur 0.025 (640), so a blurred copy decodes small.
+fn scene() -> RgbaImage {
+    let lerp = |a: u32, b: u32, t: u32, n: u32| ((a * (n - t) + b * t) / n) as u8;
+    RgbaImage::from_fn(960, 720, |x, y| {
+        let (xi, yi) = (x as i64, y as i64);
+        let near = 520 + (xi - 720) * (xi - 720) / 3000;
+        let far = 380 + (xi - 300) * (xi - 300) / 2400;
+        if yi >= near {
+            Rgba([52, (104 - (yi - near) / 8).max(80) as u8, 66, 255])
+        } else if yi >= far {
+            let d = yi - far;
+            Rgba([(96 - d / 8).max(70) as u8, (150 - d / 6).max(118) as u8, (110 - d / 8).max(84) as u8, 255])
+        } else if (xi - 700) * (xi - 700) + (yi - 230) * (yi - 230) < 80 * 80 {
+            Rgba([255, 224, 130, 255])
+        } else {
+            let t = y.min(560);
+            Rgba([lerp(70, 250, t, 560), lerp(130, 200, t, 560), lerp(200, 160, t, 560), 255])
+        }
     })
 }
 
@@ -126,11 +159,12 @@ fn layer(id: &str, kind: LayerKind, transform: Transform) -> Layer {
         mask: None,
         locked: false,
         hidden: false,
+        frame: None,
     }
 }
 
 fn image(a: &Asset, crop: CropRect) -> LayerKind {
-    LayerKind::Image { asset: a.id.clone(), src_width: a.width, src_height: a.height, crop }
+    LayerKind::Image { asset: a.id.clone(), src_width: a.width, src_height: a.height, crop, adjust: None }
 }
 
 fn rgb(r: u8, g: u8, b: u8) -> Rgba8 {
@@ -455,4 +489,192 @@ fn text_styles(fonts: &FontSet) -> carousel_core::Result<Project> {
             )?,
         ],
     ))
+}
+
+// ---- Phase 2 collage kit (Slice C) -------------------------------------------
+
+/// An image filling world rect `r` with a cover crop, as the Layout sheet
+/// places one.
+fn cell(id: &str, a: &Asset, r: Rect, mask: Option<Mask>) -> Layer {
+    let crop = cover_crop(a.width, a.height, r.w, r.h);
+    let mut l = layer(id, image(a, crop), tf(r.x + r.w / 2.0, r.y + r.h / 2.0, r.w, r.h, 0.0, false, false));
+    l.mask = mask;
+    l
+}
+
+/// An image in a `width × height` box centred at `(cx, cy)` with a cover crop.
+fn covered(id: &str, a: &Asset, (cx, cy, width, height): (f64, f64, f64, f64), rotation_deg: f64) -> Layer {
+    let crop = cover_crop(a.width, a.height, width, height);
+    layer(id, image(a, crop), tf(cx, cy, width, height, rotation_deg, false, false))
+}
+
+/// The unfiltered, unframed marker every Phase 2 fixture keeps, so T3 can
+/// check placement there.
+fn plain_marker(a: &Asset, cx: f64, cy: f64) -> Layer {
+    layer("marker-plain", image(a, CropRect::FULL), tf(cx, cy, 600.0, 450.0, 0.0, false, false))
+}
+
+/// Collage layouts (P7, P8, P1): a 1-slide `split2h` on slide 1 and a
+/// 2-slide `bridge2` on slides 2–3 whose wide cell straddles seam 2, every
+/// photo with a cover crop; a rounded, an arch and a blob mask.
+fn collage(checker: &Asset, gradient: &Asset, marker: &Asset, scene: &Asset) -> carousel_core::Result<Project> {
+    let (aspect, slides, gap, margin) = (Aspect::Portrait4x5, 3, 24.0, 48.0);
+    let stacked = layout_cells(aspect, slides, "split2h", 0, gap, margin)?;
+    let bridge = layout_cells(aspect, slides, "bridge2", 1, gap, margin)?;
+    Ok(project(
+        "collage",
+        "Collage layouts across a seam",
+        rgb(250, 246, 240),
+        vec![
+            cell("scene-top", scene, stacked[0], None),
+            // A 1.6 cell crops the 4:3 marker top and bottom only; its corners stay visible.
+            cell("marker-bottom", marker, stacked[1], None),
+            cell("gradient-bridge-rounded", gradient, bridge[0], Some(Mask::RoundedRect { radius: 96.0 })),
+            cell("checker-arch", checker, bridge[1], Some(Mask::Arch)),
+            cell("scene-blob", scene, bridge[2], Some(Mask::Blob { variant: 1 })),
+        ],
+    ))
+}
+
+/// Frames (P2): thin on a rounded mask across seam 1, film, a rotated
+/// polaroid across seam 2, torn.
+fn frames(checker: &Asset, gradient: &Asset, marker: &Asset, scene: &Asset) -> Project {
+    let framed = |mut l: Layer, style: FrameStyle, color: Rgba8, size: f32| {
+        l.frame = Some(Frame { style, color, size });
+        l
+    };
+    let mut rounded =
+        layer("checker-thin-rounded", image(checker, CropRect::FULL), tf(1080.0, 950.0, 600.0, 600.0, 0.0, false, false));
+    rounded.mask = Some(Mask::RoundedRect { radius: 96.0 });
+    project(
+        "frames",
+        "Frames across seams",
+        rgb(52, 58, 72),
+        vec![
+            plain_marker(marker, 540.0, 330.0),
+            framed(rounded, FrameStyle::Thin, rgb(250, 244, 228), 0.05),
+            framed(
+                covered("gradient-film", gradient, (1560.0, 330.0, 760.0, 380.0), 0.0),
+                FrameStyle::Film,
+                rgb(24, 24, 24),
+                0.1,
+            ),
+            framed(
+                covered("scene-polaroid-rot-6", scene, (2160.0, 900.0, 560.0, 640.0), -6.0),
+                FrameStyle::Polaroid,
+                rgb(252, 252, 248),
+                0.06,
+            ),
+            framed(
+                covered("scene-torn", scene, (2700.0, 330.0, 640.0, 420.0), 0.0),
+                FrameStyle::Torn,
+                rgb(246, 242, 232),
+                0.08,
+            ),
+        ],
+    )
+}
+
+/// Fill layers (P5): a canvas-wide linear gradient background (`bg-`, at the
+/// bottom), a radial across seam 1, a grain across seam 2, a tilted paper.
+fn fills(marker: &Asset) -> Project {
+    let fill = |id: &str, fill: Fill, t: Transform| layer(id, LayerKind::Fill { fill }, t);
+    project(
+        "fills",
+        "Fills across seams",
+        Rgba8::WHITE,
+        vec![
+            fill(
+                "bg-linear",
+                Fill::Linear { from: rgb(247, 214, 170), to: rgb(126, 170, 214), angle_deg: 20.0 },
+                tf(1620.0, 675.0, 3240.0, 1350.0, 0.0, false, false),
+            ),
+            plain_marker(marker, 540.0, 400.0),
+            fill(
+                "radial-seam-1",
+                Fill::Radial { inner: rgb(255, 245, 200), outer: rgb(210, 120, 90) },
+                tf(1080.0, 950.0, 700.0, 600.0, 0.0, false, false),
+            ),
+            fill(
+                "paper-rot4",
+                Fill::Paper { base: rgb(240, 234, 220), seed: 7 },
+                tf(2700.0, 420.0, 800.0, 600.0, 4.0, false, false),
+            ),
+            fill(
+                "grain-seam-2",
+                Fill::Grain { base: rgb(70, 80, 100), amount: 0.5, seed: 11 },
+                tf(2160.0, 1050.0, 600.0, 400.0, 0.0, false, false),
+            ),
+        ],
+    )
+}
+
+/// Catalogue stickers (P6) at their catalogue aspect: one tinted, one
+/// rotated across seam 1, one at 0.6 opacity, a rotated tape across seam 2.
+fn stickers(marker: &Asset) -> Project {
+    let sticker = |id: &str, art: &str, tint: Option<Rgba8>, (cx, cy, width): (f64, f64, f64), rotation_deg: f64| {
+        let aspect = sticker_info(art).expect("catalogue sticker").aspect;
+        let kind = LayerKind::Sticker { sticker: art.into(), tint };
+        layer(id, kind, tf(cx, cy, width, (width / aspect).round(), rotation_deg, false, false))
+    };
+    let mut cloud = sticker("cloud-faded", "cloud", None, (2700.0, 300.0, 480.0), 0.0);
+    cloud.opacity = 0.6;
+    project(
+        "stickers",
+        "Stickers across seams",
+        rgb(245, 240, 230),
+        vec![
+            plain_marker(marker, 520.0, 1000.0),
+            sticker("star", "star", None, (540.0, 300.0, 300.0), 0.0),
+            sticker("heart", "heart-filled", None, (1500.0, 380.0, 300.0), 0.0),
+            sticker("arrow-tinted", "arrow-curved", Some(rgb(30, 90, 200)), (1600.0, 1000.0, 400.0), 0.0),
+            sticker("sparkle-rot25-seam-1", "sparkle", None, (1080.0, 650.0, 360.0), 25.0),
+            cloud,
+            sticker("tape-rot-12-seam-2", "tape-striped", None, (2160.0, 700.0, 640.0), -12.0),
+            sticker("speech-bubble", "speech-bubble", None, (2700.0, 1020.0, 480.0), 0.0),
+        ],
+    )
+}
+
+/// Filters (P3) at amounts 1 and 0.5, one across each seam, over a blurred
+/// background (P4) that covers the canvas and decodes below its required
+/// size.
+fn filters(checker: &Asset, marker: &Asset, scene: &Asset) -> Project {
+    let adjusted = |mut l: Layer, filter: Option<FilterId>, amount: f32, blur: f32| {
+        if let LayerKind::Image { adjust, .. } = &mut l.kind {
+            *adjust = Some(ImageAdjust { filter, amount, blur });
+        }
+        l
+    };
+    let photo = |id: &str, filter: FilterId, amount: f32, (cx, cy): (f64, f64)| {
+        adjusted(covered(id, scene, (cx, cy, 560.0, 420.0), 0.0), Some(filter), amount, 0.0)
+    };
+    let mut background = adjusted(covered("bg-blur", scene, (1620.0, 675.0, 3240.0, 1350.0), 0.0), None, 1.0, 0.025);
+    background.locked = true;
+    project(
+        "filters",
+        "Filters and a blurred background across seams",
+        rgb(30, 30, 30),
+        vec![
+            background,
+            plain_marker(marker, 540.0, 340.0),
+            photo("scene-mono", FilterId::Mono, 1.0, (540.0, 1010.0)),
+            adjusted(
+                covered("checker-golden-seam-1", checker, (1080.0, 675.0, 360.0, 360.0), 0.0),
+                Some(FilterId::Golden),
+                1.0,
+                0.0,
+            ),
+            photo("scene-vivid", FilterId::Vivid, 1.0, (1620.0, 340.0)),
+            photo("scene-warm-half", FilterId::Warm, 0.5, (1620.0, 1010.0)),
+            adjusted(
+                covered("scene-film-half-seam-2", scene, (2160.0, 675.0, 480.0, 360.0), 0.0),
+                Some(FilterId::Film),
+                0.5,
+                0.0,
+            ),
+            photo("scene-vintage-half", FilterId::Vintage, 0.5, (2700.0, 340.0)),
+            photo("scene-noir", FilterId::Noir, 1.0, (2700.0, 1010.0)),
+        ],
+    )
 }

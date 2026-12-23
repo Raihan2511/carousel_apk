@@ -11,7 +11,7 @@ default = ["engine"]
 # Without it only `model` + `geometry` compile, which is what carousel-wasm uses.
 engine = [
   "dep:image", "dep:jpeg-decoder", "dep:kamadak-exif", "dep:qcms", "dep:fast_image_resize",
-  "dep:tiny-skia", "dep:cosmic-text", "dep:blake3", "dep:serde_json", "dep:log",
+  "dep:tiny-skia", "dep:cosmic-text", "dep:blake3", "dep:serde_json", "dep:log", "dep:resvg",
 ]
 
 [dependencies]
@@ -28,6 +28,9 @@ cosmic-text = { version = "0.14", default-features = false, features = ["std", "
 # `pure`: no C. Otherwise blake3 compiles NEON C on aarch64 and the core needs an NDK clang.
 blake3 = { version = "1", features = ["pure"], optional = true }
 serde_json = { version = "1", optional = true }
+# Stickers. Pinned: 0.46 is the last resvg on tiny-skia 0.11 (the core's); no
+# default features, so no fonts, text or raster images (our art has none).
+resvg = { version = "=0.46.0", default-features = false, optional = true }
 log = { version = "0.4", optional = true }
 
 [dev-dependencies]

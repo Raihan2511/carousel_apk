@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100" color="#1f1f1f">
+  <path d="M20 6 H100 C110 6 116 12 116 22 V60 C116 70 110 76 100 76 H50 L28 95 L32 76 H20 C10 76 4 70 4 60 V22 C4 12 10 6 20 6 Z" fill="#ffffff" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+</svg>

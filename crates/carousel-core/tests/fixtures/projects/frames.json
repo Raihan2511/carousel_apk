@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 3,
+  "id": "frames",
+  "name": "Frames across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 52,
+    "g": 58,
+    "b": 72,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "marker-plain",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 540.0,
+        "cy": 330.0,
+        "width": 600.0,
+        "height": 450.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "checker-thin-rounded",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 950.0,
+        "width": 600.0,
+        "height": 600.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 96.0
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 250,
+          "g": 244,
+          "b": 228,
+          "a": 255
+        },
+        "size": 0.05
+      }
+    },
+    {
+      "id": "gradient-film",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1560.0,
+        "cy": 330.0,
+        "width": 760.0,
+        "height": 380.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "film",
+        "color": {
+          "r": 24,
+          "g": 24,
+          "b": 24,
+          "a": 255
+        },
+        "size": 0.1
+      }
+    },
+    {
+      "id": "scene-polaroid-rot-6",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.171875,
+          "y": 0.0,
+          "w": 0.65625,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 900.0,
+        "width": 560.0,
+        "height": 640.0,
+        "rotationDeg": -6.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "polaroid",
+        "color": {
+          "r": 252,
+          "g": 252,
+          "b": 248,
+          "a": 255
+        },
+        "size": 0.06
+      }
+    },
+    {
+      "id": "scene-torn",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0625,
+          "w": 1.0,
+          "h": 0.875
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2700.0,
+        "cy": 330.0,
+        "width": 640.0,
+        "height": 420.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "torn",
+        "color": {
+          "r": 246,
+          "g": 242,
+          "b": 232,
+          "a": 255
+        },
+        "size": 0.08
+      }
+    }
+  ]
+}

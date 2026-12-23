@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 3,
+  "id": "stickers",
+  "name": "Stickers across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 245,
+    "g": 240,
+    "b": 230,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "marker-plain",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 520.0,
+        "cy": 1000.0,
+        "width": 600.0,
+        "height": 450.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "star",
+      "kind": {
+        "type": "sticker",
+        "sticker": "star",
+        "tint": null
+      },
+      "transform": {
+        "cx": 540.0,
+        "cy": 300.0,
+        "width": 300.0,
+        "height": 288.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "heart",
+      "kind": {
+        "type": "sticker",
+        "sticker": "heart-filled",
+        "tint": null
+      },
+      "transform": {
+        "cx": 1500.0,
+        "cy": 380.0,
+        "width": 300.0,
+        "height": 270.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "arrow-tinted",
+      "kind": {
+        "type": "sticker",
+        "sticker": "arrow-curved",
+        "tint": {
+          "r": 30,
+          "g": 90,
+          "b": 200,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1600.0,
+        "cy": 1000.0,
+        "width": 400.0,
+        "height": 320.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "sparkle-rot25-seam-1",
+      "kind": {
+        "type": "sticker",
+        "sticker": "sparkle",
+        "tint": null
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 650.0,
+        "width": 360.0,
+        "height": 360.0,
+        "rotationDeg": 25.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "cloud-faded",
+      "kind": {
+        "type": "sticker",
+        "sticker": "cloud",
+        "tint": null
+      },
+      "transform": {
+        "cx": 2700.0,
+        "cy": 300.0,
+        "width": 480.0,
+        "height": 304.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 0.6,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tape-rot-12-seam-2",
+      "kind": {
+        "type": "sticker",
+        "sticker": "tape-striped",
+        "tint": null
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 700.0,
+        "width": 640.0,
+        "height": 192.0,
+        "rotationDeg": -12.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "speech-bubble",
+      "kind": {
+        "type": "sticker",
+        "sticker": "speech-bubble",
+        "tint": null
+      },
+      "transform": {
+        "cx": 2700.0,
+        "cy": 1020.0,
+        "width": 480.0,
+        "height": 400.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    }
+  ]
+}

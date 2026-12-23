@@ -1,0 +1,170 @@
+/* The Stickers sheet (StickerSheet.tsx). Colours and sizes come from theme.css. */
+
+/* Short enough that the slide stays in view above it (it is edited live
+   when opened on a sticker). The categories and the colours stay put; only
+   the grid scrolls. */
+.sheet.sticker-sheet {
+  max-height: 62%;
+}
+
+.sticker-sheet .sheet-header {
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.btn.sticker-sheet-done {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sticker-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: var(--space-2);
+}
+
+.sticker-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* A row of chips or swatches scrolls sideways to the screen edges, never wraps. */
+.sticker-chips {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* The sheet's padding, so the row scrolls to the screen edge. */
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4);
+}
+
+.sticker-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.sticker-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sticker-chip.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Four cells across a 360 px phone. */
+.sticker-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.sticker-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  /* Mid grey, so dark art (the arrows, the squiggle) and a white tint both show. */
+  background: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sticker-cell.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sticker-thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* While the core renders it: a soft pulse in the art's place. */
+.sticker-placeholder {
+  width: 70%;
+  height: 70%;
+  border-radius: var(--radius-s);
+  background: var(--surface-3);
+  animation: sticker-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.sticker-placeholder.failed {
+  animation: none;
+  opacity: 0.4;
+}
+
+@keyframes sticker-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+
+.sticker-swatch {
+  flex: none;
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sticker-swatch.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+
+.sticker-chip:disabled,
+.sticker-swatch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sticker-chip:focus-visible,
+.sticker-cell:focus-visible,
+.sticker-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticker-placeholder {
+    animation: none;
+  }
+}

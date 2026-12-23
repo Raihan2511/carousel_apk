@@ -1,6 +1,7 @@
-// The app shell: one screen at a time (Projects → Editor → Export done, plan
-// D3), the start-up reopen, and the notices of the screens that have none of
-// their own (the editor shows its busy overlay, error line and banner itself).
+// The app shell: one screen at a time (Projects → Editor → Export done or
+// Preview, plan D3), the start-up reopen, and the notices of the screens that
+// have none of their own (the editor shows its busy overlay, error line and
+// banner itself).
 // Developer numbers sit on top of any screen when dev mode is on.
 
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import { PreviewSources } from "./editor/previewSources";
 import { useEditor } from "./editor/store";
 import { installStaleExportGuard } from "./export/actions";
 import { ExportDoneScreen } from "./export/ExportDoneScreen";
+import { PreviewScreen } from "./preview/PreviewScreen";
 import { commitPendingDelete, installPendingDeletes } from "./projects/projects";
 import { ProjectsScreen } from "./projects/ProjectsScreen";
 import "./ui/ui.css";
@@ -91,6 +93,7 @@ export default function App() {
   if (!ready) body = <main className="screen splash" aria-busy="true" />;
   else if (screen.name === "editor") body = <EditorScreen sources={sources} />;
   else if (screen.name === "export") body = <ExportDoneScreen />;
+  else if (screen.name === "preview") body = <PreviewScreen sources={sources} />;
   else body = <ProjectsScreen sources={sources} />;
 
   return (

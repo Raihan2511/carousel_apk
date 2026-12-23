@@ -13,7 +13,8 @@ import { create } from "zustand";
 export type Screen =
   | { name: "projects" }
   | { name: "editor"; projectId: string }
-  | { name: "export"; projectId: string };
+  | { name: "export"; projectId: string }
+  | { name: "preview"; projectId: string };
 
 export type LeaveGuard = (from: Screen, to: Screen) => Promise<boolean>;
 
@@ -40,9 +41,11 @@ function isNavEntry(v: unknown): v is NavEntry {
   return typeof v === "object" && v !== null && "screen" in v && typeof (v as NavEntry).idx === "number";
 }
 
-/** The screens under `s`: Projects → Editor → Export. */
+/** The screens under `s`: Projects → Editor → Export done or Preview. */
 function parents(s: Screen): Screen[] {
-  if (s.name === "export") return [{ name: "projects" }, { name: "editor", projectId: s.projectId }];
+  if (s.name === "export" || s.name === "preview") {
+    return [{ name: "projects" }, { name: "editor", projectId: s.projectId }];
+  }
   if (s.name === "editor") return [{ name: "projects" }];
   return [];
 }

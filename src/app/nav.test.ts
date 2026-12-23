@@ -178,4 +178,12 @@ describe("nav", () => {
     expect(screen()).toEqual(editor());
     nav.setLeaveGuard(null);
   });
+
+  it("Preview sits on the editor: back from it returns there", async () => {
+    const { nav, screen } = await load({ name: "preview", projectId: "p1" });
+    expect(win.entries.map((e) => (e as { screen: Screen }).screen.name)).toEqual(["projects", "editor", "preview"]);
+    expect(nav.parentOf({ name: "preview", projectId: "p1" })).toEqual(editor());
+    expect(await nav.backToParent()).toBe("moved");
+    expect(screen()).toEqual(editor());
+  });
 });

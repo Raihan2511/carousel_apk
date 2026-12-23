@@ -3,9 +3,20 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AutosaveError } from "../editor/autosave";
+import { AutosaveError as AutosaveErrorFromAutosave } from "../editor/autosave";
 import { useEditor } from "../editor/store";
-import { friendlyError, GENERIC_ERROR, NO_SPACE_ERROR, reportError, UserError } from "./errors";
+import {
+  AutosaveError,
+  friendlyError,
+  GENERIC_ERROR,
+  NEWER_SCHEMA_ERROR,
+  NO_SPACE_ERROR,
+  reportError,
+  SAVE_GENERIC_ERROR,
+  SAVE_NO_SPACE_ERROR,
+  saveFailureWords,
+  UserError,
+} from "./errors";
 import { run } from "./run";
 
 afterEach(() => {
@@ -48,9 +59,20 @@ describe("friendlyError", () => {
     );
   });
 
+  it("says a project from a newer app needs an app update, not that it is broken", () => {
+    // Core `Error::NewerSchema` Display text.
+    expect(
+      friendlyError("project file is from a newer app (schemaVersion 3, this app reads up to 2)"),
+    ).toBe(NEWER_SCHEMA_ERROR);
+    expect(friendlyError(new Error("project file is from a newer app (schemaVersion 9, this app reads up to 2)"))).toBe(
+      NEWER_SCHEMA_ERROR,
+    );
+  });
+
   it("passes our own plain messages through unchanged", () => {
-    const autosave = "Autosave failed: No space left on device (os error 28). Your edits are kept; retrying.";
-    expect(friendlyError(new AutosaveError(autosave))).toBe(autosave);
+    expect(friendlyError(new AutosaveError(SAVE_NO_SPACE_ERROR))).toBe(SAVE_NO_SPACE_ERROR);
+    // autosave.ts re-exports the same class: callers may import it from either.
+    expect(AutosaveErrorFromAutosave).toBe(AutosaveError);
     expect(friendlyError(new UserError("Close the open project first."))).toBe("Close the open project first.");
     expect(friendlyError("Saving to the gallery needs Android 10 or newer")).toBe(
       "Saving to the gallery needs Android 10 or newer",
@@ -61,6 +83,30 @@ describe("friendlyError", () => {
     expect(friendlyError("render: engine panicked: index out of bounds")).toBe(GENERIC_ERROR);
     expect(friendlyError(new TypeError("Cannot read properties of undefined"))).toBe(GENERIC_ERROR);
     expect(friendlyError({ code: 7 })).toBe(GENERIC_ERROR);
+  });
+});
+
+describe("saveFailureWords", () => {
+  it("says the phone is full, in words about the unsaved changes", () => {
+    for (const raw of [
+      "io: No space left on device (os error 28)",
+      "saveProject: ENOSPC (No space left on device)",
+      new Error("disk is full"),
+    ]) {
+      expect(saveFailureWords(raw)).toBe(SAVE_NO_SPACE_ERROR);
+    }
+    expect(SAVE_NO_SPACE_ERROR).not.toMatch(/os error|ENOSPC/);
+  });
+
+  it("names refused file access", () => {
+    expect(saveFailureWords("io: Permission denied (os error 13)")).toMatch(/didn't allow saving/);
+    expect(saveFailureWords("java.lang.SecurityException: no write access")).toMatch(/kept while the app is open/);
+  });
+
+  it("falls back to saying the changes are kept", () => {
+    expect(saveFailureWords("project file invalid: serialize failed")).toBe(SAVE_GENERIC_ERROR);
+    expect(saveFailureWords({ code: 5 })).toBe(SAVE_GENERIC_ERROR);
+    expect(SAVE_GENERIC_ERROR).toBe("Couldn't save your changes. They're kept while the app is open.");
   });
 });
 

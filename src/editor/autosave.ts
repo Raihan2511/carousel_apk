@@ -7,22 +7,26 @@
 // A failed save is never treated as saved: `flushAutosave` rejects, a retry is
 // scheduled, and callers that would drop the in-memory project (New, going to
 // the background) stop instead, so the edit survives until a save succeeds.
+// The failure is shown in plain words (errors.ts), the raw text only logged.
 
-import { closeProject, errorMessage, openProject, saveProject } from "../core/ipc";
+import { AutosaveError, reportError, saveFailureWords } from "../app/errors";
+import { closeProject, openProject, saveProject } from "../core/ipc";
 import { useEditor } from "./store";
+
+// Defined in errors.ts so that it imports nothing of the editor (no cycle).
+export { AutosaveError };
 
 const DEBOUNCE_MS = 1000;
 const MAX_WAIT_MS = 1000;
 /** After a failed save, try again this long after it (and on every new edit). */
 export const RETRY_MS = 3000;
 
-/** Thrown by `flushAutosave` when the current edits could not be saved. */
-export class AutosaveError extends Error {}
-
 let queue: Promise<unknown> = Promise.resolve();
 let savedSeq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let firstUnsavedAt = 0;
+/** The error line a failed save put up, so the next good save can take it down. */
+let failureShown: string | null = null;
 
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job);
@@ -46,7 +50,9 @@ export function flushAutosave(): Promise<void> {
     try {
       await saveProject(project);
     } catch (e) {
-      const message = `Autosave failed: ${errorMessage(e)}. Your edits are kept; retrying.`;
+      console.error("CarouselStudio Autosave failed:", e);
+      const message = saveFailureWords(e);
+      failureShown = message;
       useEditor.getState().patch({ error: message });
       clearTimeout(timer);
       timer = setTimeout(autosaveInBackground, RETRY_MS);
@@ -54,11 +60,10 @@ export function flushAutosave(): Promise<void> {
     }
     savedSeq = editSeq;
     const s = useEditor.getState();
-    s.patch({
-      lastSaveMs: Math.round(performance.now() - t0),
-      // A save that works again clears its own earlier failure.
-      ...(s.error?.startsWith("Autosave failed") ? { error: null } : {}),
-    });
+    // A save that works again clears its own earlier failure.
+    const clear = failureShown !== null && s.error === failureShown;
+    failureShown = null;
+    s.patch({ lastSaveMs: Math.round(performance.now() - t0), ...(clear ? { error: null } : {}) });
   });
 }
 
@@ -99,7 +104,10 @@ export function startAutosave(): () => void {
   const onVisibility = () => {
     const id = useEditor.getState().project?.id;
     if (!id) return;
-    const fail = (e: unknown) => useEditor.getState().patch({ error: errorMessage(e) });
+    const fail = (doing: string) => (e: unknown) => {
+      const words = reportError(doing, e);
+      if (words !== null) useEditor.getState().patch({ error: words });
+    };
     if (document.visibilityState === "hidden") {
       // Close the session (clean shutdown) only once the edits are on disk.
       // If the save fails, `.session` stays, so a kill now is recovered as
@@ -107,10 +115,10 @@ export function startAutosave(): () => void {
       void flushAutosave()
         .then(() => closeSession(id))
         .catch((e) => {
-          if (!(e instanceof AutosaveError)) fail(e);
+          if (!(e instanceof AutosaveError)) fail("Closing the project")(e);
         });
     } else {
-      void openSession(id).catch(fail);
+      void openSession(id).catch(fail("Reopening the project"));
     }
   };
   document.addEventListener("visibilitychange", onVisibility);

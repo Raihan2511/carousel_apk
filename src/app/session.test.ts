@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OpenedProject, Project, ProjectSummary, Recovery } from "../core/types";
 import { backend, emptyProject, fakeSources, fakeTauriCore } from "../test/fakeBackend";
+import { SAVE_NO_SPACE_ERROR } from "./errors";
 
 vi.mock("@tauri-apps/api/core", () => fakeTauriCore);
 
@@ -139,7 +140,7 @@ describe("finding #1: a failed autosave never drops the draft", () => {
     expect(s().project?.layers).toHaveLength(1);
     expect(backend.calls).not.toContain("close_project");
     expect(backend.calls).not.toContain("new_project");
-    expect(s().error).toMatch(/Autosave failed/);
+    expect(s().error).toBe(SAVE_NO_SPACE_ERROR);
     expect(autosave.hasUnsavedEdits()).toBe(true);
 
     // Once storage is back, the same edit is what gets saved.
@@ -161,7 +162,7 @@ describe("finding #1: a failed autosave never drops the draft", () => {
     expect(s().project?.layers).toHaveLength(1);
     expect(backend.calls).not.toContain("close_project");
     expect(backend.calls).not.toContain("open_project");
-    expect(s().error).toMatch(/Autosave failed/);
+    expect(s().error).toBe(SAVE_NO_SPACE_ERROR);
   });
 
   it("leaving the editor is refused while the save fails, and allowed once it works", async () => {
@@ -308,7 +309,7 @@ describe("leaving the editor (plan D1, finding #1 on the new path)", () => {
     backend.failSave = true;
 
     nav.goBack();
-    await vi.waitFor(() => expect(s().error).toMatch(/Autosave failed/));
+    await vi.waitFor(() => expect(s().error).toBe(SAVE_NO_SPACE_ERROR));
     await settle();
     expect(screen()).toEqual({ name: "editor", projectId: "p1" });
     expect(s().project?.layers).toHaveLength(1);

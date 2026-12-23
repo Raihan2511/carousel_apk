@@ -18,6 +18,7 @@ import type {
   Project,
   ProjectSummary,
   TextFit,
+  TextInk,
 } from "./types";
 
 export const pickImages = (max: number) => invoke<PickedFile[]>("pick_images", { max });
@@ -55,9 +56,28 @@ export const projectThumbnail = (id: string) => invoke<string>("project_thumbnai
 
 export const exportProject = (project: Project) => invoke<ExportResult>("export_project", { project });
 
-/** Path to a PNG of the text layer's local box at `scale`. */
+/** Path to a PNG of the text layer's local box at `scale`. Same as `renderLayerPreview` for text. */
 export const renderTextPreview = (layer: Layer, scale: number) =>
   invoke<string>("render_text_preview", { layer, scale });
+
+/**
+ * Path to a PNG of a core-drawn layer's local box (text, sticker or fill) at
+ * `scale` (1 = export size): `<cache>/text/<h>.png` for text,
+ * `<cache>/previews/<h>.png` otherwise. Rejects past 32 MP, like text.
+ */
+export const renderLayerPreview = (layer: Layer, scale: number) =>
+  invoke<string>("render_layer_preview", { layer, scale });
+
+/**
+ * Path to a JPEG of an image layer's photo with its `adjust` (filter, blur),
+ * made from the proxy: long edge min(`longEdge`, proxy's), or the blur size
+ * when blurred. Drawn like the proxy; the layer's transform plays no part.
+ */
+export const renderImagePreview = (layer: Layer, longEdge: number) =>
+  invoke<string>("render_image_preview", { layer, longEdge });
+
+/** Where a text layer's ink is, per line, in local box px (Seam Safe on ink). */
+export const measureText = (layer: Layer) => invoke<TextInk>("measure_text", { layer });
 
 /** The bundled font families, sorted by family, with the weights each ships. */
 export const listFonts = () => invoke<FontFamily[]>("list_fonts", {});

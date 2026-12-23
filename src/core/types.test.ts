@@ -8,7 +8,7 @@ import sampleJson from "./sample-project.json";
 import type { Layer, Project } from "./types";
 
 const SAMPLE: Project = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   id: "sample-project",
   name: "Sample",
   aspect: "portrait4x5",
@@ -23,6 +23,7 @@ const SAMPLE: Project = {
         srcWidth: 4000,
         srcHeight: 3000,
         crop: { x: 0.125, y: 0, w: 0.75, h: 1 },
+        adjust: { filter: "film", amount: 0.75, blur: 0.03125 },
       },
       transform: { cx: 1080, cy: 675, width: 1200, height: 1200, rotationDeg: 12.5, flipX: true, flipY: false },
       opacity: 1,
@@ -30,6 +31,7 @@ const SAMPLE: Project = {
       mask: { type: "roundedRect", radius: 48 },
       locked: false,
       hidden: false,
+      frame: { style: "polaroid", color: { r: 255, g: 255, b: 255, a: 255 }, size: 0.125 },
     },
     {
       id: "img-plain",
@@ -39,6 +41,7 @@ const SAMPLE: Project = {
         srcWidth: 3024,
         srcHeight: 4032,
         crop: { x: 0, y: 0, w: 1, h: 1 },
+        adjust: null,
       },
       transform: { cx: 2700, cy: 600, width: 900, height: 1200, rotationDeg: 0, flipX: false, flipY: true },
       opacity: 0.75,
@@ -46,6 +49,7 @@ const SAMPLE: Project = {
       mask: null,
       locked: false,
       hidden: false,
+      frame: null,
     },
     {
       id: "txt-1",
@@ -67,6 +71,7 @@ const SAMPLE: Project = {
       mask: { type: "rect" },
       locked: false,
       hidden: false,
+      frame: null,
     },
     {
       id: "shape-ellipse",
@@ -77,6 +82,7 @@ const SAMPLE: Project = {
       mask: { type: "ellipse" },
       locked: true,
       hidden: false,
+      frame: null,
     },
     {
       id: "shape-rect",
@@ -95,6 +101,37 @@ const SAMPLE: Project = {
       },
       locked: false,
       hidden: false,
+      frame: null,
+    },
+    {
+      id: "sticker-heart",
+      kind: { type: "sticker", sticker: "heart", tint: { r: 230, g: 40, b: 90, a: 255 } },
+      transform: { cx: 2400, cy: 300, width: 240, height: 200, rotationDeg: 10, flipX: false, flipY: false },
+      opacity: 1,
+      blend: "normal",
+      mask: { type: "blob", variant: 1 },
+      locked: false,
+      hidden: false,
+      frame: { style: "thin", color: { r: 20, g: 20, b: 20, a: 255 }, size: 0.0625 },
+    },
+    {
+      id: "fill-gradient",
+      kind: {
+        type: "fill",
+        fill: {
+          type: "linear",
+          from: { r: 255, g: 200, b: 120, a: 255 },
+          to: { r: 120, g: 60, b: 200, a: 255 },
+          angleDeg: 90,
+        },
+      },
+      transform: { cx: 540, cy: 1100, width: 600, height: 400, rotationDeg: 0, flipX: false, flipY: false },
+      opacity: 1,
+      blend: "normal",
+      mask: { type: "arch" },
+      locked: true,
+      hidden: false,
+      frame: null,
     },
   ],
 };
@@ -108,13 +145,24 @@ describe("types.ts mirrors model.rs", () => {
     const back = JSON.parse(JSON.stringify(sampleJson)) as Project;
     expect(back).toEqual(SAMPLE);
     const kinds = back.layers.map((l: Layer) => l.kind.type);
-    expect(kinds).toEqual(["image", "image", "text", "shape", "shape"]);
+    expect(kinds).toEqual(["image", "image", "text", "shape", "shape", "sticker", "fill"]);
     expect(back.layers.map((l) => l.mask?.type ?? null)).toEqual([
       "roundedRect",
       null,
       "rect",
       "ellipse",
       "path",
+      "blob",
+      "arch",
+    ]);
+    expect(back.layers.map((l) => l.frame?.style ?? null)).toEqual([
+      "polaroid",
+      null,
+      null,
+      null,
+      null,
+      "thin",
+      null,
     ]);
   });
 });

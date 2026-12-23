@@ -10,13 +10,19 @@ import type {
   Aspect,
   CropRect,
   CutCheck,
+  FilterInfo,
+  Frame,
+  FrameGeometry,
   LayerCuts,
+  LayoutInfo,
   Mask,
   Matrix,
   PathCmd,
   Project,
   Rect,
   SnapResult,
+  StickerInfo,
+  TextInk,
   Transform,
 } from "./types";
 
@@ -100,3 +106,70 @@ export const textCutIssues = (project: Project): LayerCuts[] =>
 
 /** The slide-local rectangle Instagram's profile grid shows (a centred 3:4 crop). */
 export const profileGridCrop = (aspect: Aspect): Rect => JSON.parse(wasm.profile_grid_crop(aspect)) as Rect;
+
+// ---- Slice C (Phase 2): collage kit ----------------------------------------
+
+/**
+ * Seam Safe on ink (P10): like `textCutIssues`, but each text layer in `ink`
+ * (layer id → `measureText` result, local box px) is checked on its ink; a
+ * layer not in `ink` is checked on its box.
+ */
+export const textCutIssuesInk = (project: Project, ink: Record<string, TextInk>): LayerCuts[] =>
+  JSON.parse(wasm.text_cut_issues_ink(JSON.stringify(project), JSON.stringify(ink))) as LayerCuts[];
+
+/**
+ * A frame's paths on a `w × h` box (P2), local box px. Draw order: clip to the
+ * mask, then `clip("evenodd")` to `clip` if not null; the content; then
+ * `fill("evenodd")` `paper` with the frame colour under the same clip.
+ */
+export const frameGeometry = (frame: Frame, mask: Mask | null, w: number, h: number): FrameGeometry =>
+  JSON.parse(wasm.frame_geometry(JSON.stringify(frame), JSON.stringify(mask), w, h)) as FrameGeometry;
+
+/** The centred crop that makes a `srcW × srcH` photo cover a `boxW × boxH` box (P8). */
+export const coverCrop = (srcW: number, srcH: number, boxW: number, boxH: number): CropRect =>
+  JSON.parse(wasm.cover_crop(srcW, srcH, boxW, boxH)) as CropRect;
+
+/** `crop` after dragging the photo `(dx, dy)` local px inside its box (+dx moves it right). */
+export const panCrop = (
+  crop: CropRect,
+  boxW: number,
+  boxH: number,
+  srcW: number,
+  srcH: number,
+  dx: number,
+  dy: number,
+): CropRect => JSON.parse(wasm.pan_crop(JSON.stringify(crop), boxW, boxH, srcW, srcH, dx, dy)) as CropRect;
+
+/** `crop` after zooming the photo by `k` (> 1: in) about local point `(fx, fy)`. */
+export const zoomCrop = (
+  crop: CropRect,
+  boxW: number,
+  boxH: number,
+  srcW: number,
+  srcH: number,
+  k: number,
+  fx: number,
+  fy: number,
+): CropRect => JSON.parse(wasm.zoom_crop(JSON.stringify(crop), boxW, boxH, srcW, srcH, k, fx, fy)) as CropRect;
+
+/** Every collage template (P7), in sheet order. */
+export const listLayouts = (): LayoutInfo[] => JSON.parse(wasm.list_layouts()) as LayoutInfo[];
+
+/**
+ * World rects of layout `id`'s cells from slide `startSlide`, in fill order.
+ * Throws for an unknown id or a span past the last slide.
+ */
+export const layoutCells = (
+  aspect: Aspect,
+  slideCount: number,
+  id: string,
+  startSlide: number,
+  gap: number,
+  margin: number,
+): Rect[] => JSON.parse(wasm.layout_cells(aspect, slideCount, id, startSlide, gap, margin)) as Rect[];
+
+/** The sticker catalogue (P6), grouped by category. */
+export const listStickers = (): StickerInfo[] => JSON.parse(wasm.list_stickers()) as StickerInfo[];
+
+/** The preset filters (P3), in sheet order. */
+export const listFilters = (): FilterInfo[] => JSON.parse(wasm.list_filters()) as FilterInfo[];

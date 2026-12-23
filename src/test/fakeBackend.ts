@@ -16,6 +16,7 @@ import {
   type Project,
   SCHEMA_VERSION,
   type TextFit,
+  type TextInk,
 } from "../core/types";
 
 export const backend = {
@@ -76,6 +77,12 @@ export const fakeTauriCore = {
         return FAKE_FONTS;
       case "fit_text_box":
         return fakeFit(args.layer as Layer, args.minWrapWidth as number);
+      case "render_layer_preview":
+        return `/cache/previews/${(args.layer as Layer).id}@${args.scale as number}.png`;
+      case "render_image_preview":
+        return `/cache/previews/img_${(args.layer as Layer).id}_${args.longEdge as number}.jpg`;
+      case "measure_text":
+        return fakeInk(args.layer as Layer);
       default:
         throw `unexpected command ${cmd}`;
     }
@@ -100,6 +107,13 @@ export function fakeFit(layer: Layer, minWrapWidth: number): TextFit {
     height: Math.ceil(lines * layer.kind.lineHeight * layer.kind.fontSize),
     lines,
   };
+}
+
+/** A stand-in for the core's `measure_text`: one line, the whole box (what the box check uses). */
+export function fakeInk(layer: Layer): TextInk {
+  if (layer.kind.type !== "text") throw `layer ${layer.id} is not a text layer`;
+  const t = layer.transform;
+  return { lines: [{ x: 0, y: 0, w: Math.abs(t.width), h: Math.abs(t.height) }] };
 }
 
 export function emptyProject(id: string, aspect: Project["aspect"] = "portrait4x5", slideCount = 3): Project {

@@ -1,12 +1,13 @@
 // Mirrors the serde JSON of carousel-core exactly (model.rs, geometry.rs,
-// import.rs, export.rs, store.rs, gc.rs, text.rs). Keys are the core's, not ours:
+// import.rs, export.rs, store.rs, gc.rs, text.rs, frame.rs, layout.rs,
+// stickers.rs, adjust.rs). Keys are the core's, not ours:
 // change a name here only when the Rust side changed it.
 // `crates/carousel-wasm` tests that `sample-project.json` parses as a core
 // `Project`, so a drift between this file and model.rs fails `cargo test`.
 
 // ---- model.rs ---------------------------------------------------------------
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const MIN_SLIDES = 2;
 export const MAX_SLIDES = 20;
 
@@ -46,6 +47,8 @@ export interface Layer {
   locked: boolean;
   /** Drawn nowhere (export, thumbnails, editor, strip, preview) and not hittable. */
   hidden: boolean;
+  /** Vector frame inside the box, over the content (Phase 2, P2). */
+  frame: Frame | null;
 }
 
 export interface ImageKind {
@@ -55,6 +58,8 @@ export interface ImageKind {
   srcWidth: number;
   srcHeight: number;
   crop: CropRect;
+  /** Filter and blur, rendered by the core (Phase 2, P3/P4). */
+  adjust: ImageAdjust | null;
 }
 
 export interface TextKind {
@@ -93,7 +98,78 @@ export interface ShapeKind {
   fill: Rgba8;
 }
 
-export type LayerKind = ImageKind | TextKind | ShapeKind;
+/** A bundled SVG sticker (`list_stickers`), drawn by the core. An unknown id draws nothing. */
+export interface StickerKind {
+  type: "sticker";
+  /** Catalogue id: 1..=`MAX_STICKER_ID_CHARS` of `[a-z0-9-]`. */
+  sticker: string;
+  /** Replaces the art's `currentColor`; null = its own colours. */
+  tint: Rgba8 | null;
+}
+
+/** A gradient, paper or grain drawn by the core. The "Background" is one at the bottom with an id starting `bg-`. */
+export interface FillKind {
+  type: "fill";
+  fill: Fill;
+}
+
+export type LayerKind = ImageKind | TextKind | ShapeKind | StickerKind | FillKind;
+
+/** `model::Fill`: each a pure function of the local pixel position. */
+export type Fill =
+  /** `from` → `to` along `angleDeg` (clockwise, 0 = left to right). */
+  | { type: "linear"; from: Rgba8; to: Rgba8; angleDeg: number }
+  /** `inner` at the box centre, `outer` at its corners. */
+  | { type: "radial"; inner: Rgba8; outer: Rgba8 }
+  | { type: "paper"; base: Rgba8; seed: number }
+  /** `amount` 0..=1. */
+  | { type: "grain"; base: Rgba8; amount: number; seed: number };
+
+export type FrameStyle = "thin" | "film" | "polaroid" | "torn";
+
+export interface Frame {
+  style: FrameStyle;
+  /** Colour of the paper (the frame itself). */
+  color: Rgba8;
+  /** Thickness as a fraction of min(|width|, |height|), 0..=`MAX_FRAME_SIZE`. */
+  size: number;
+}
+
+export const MAX_FRAME_SIZE = 0.25;
+
+export type FilterId =
+  | "warm"
+  | "cool"
+  | "film"
+  | "faded"
+  | "mono"
+  | "noir"
+  | "vivid"
+  | "matte"
+  | "vintage"
+  | "golden";
+
+export interface ImageAdjust {
+  /** null = no filter (only the blur, if any). */
+  filter: FilterId | null;
+  /** Filter strength, 0..=1. */
+  amount: number;
+  /** Gaussian σ as a fraction of the source's long edge, 0..=`MAX_BLUR` (0 = sharp). */
+  blur: number;
+}
+
+export const MAX_BLUR = 0.1;
+export const MAX_STICKER_ID_CHARS = 64;
+/** `{type: "blob", variant}` draws preset `variant % BLOB_VARIANTS`. */
+export const BLOB_VARIANTS = 3;
+
+/**
+ * `measure_text`: where a text layer's ink is, one rect per line, in local box
+ * px at scale 1 (glyphs plus the effect margin). Empty: no ink.
+ */
+export interface TextInk {
+  lines: Rect[];
+}
 
 /** Centre-based placement of the local box `0..width × 0..height`. */
 export interface Transform {
@@ -126,7 +202,11 @@ export type Mask =
   | { type: "rect" }
   | { type: "roundedRect"; radius: number }
   | { type: "ellipse" }
-  | { type: "path"; commands: PathCmd[] };
+  | { type: "path"; commands: PathCmd[] }
+  /** A rectangle whose top is a half ellipse as wide as the box. */
+  | { type: "arch" }
+  /** Preset curve `variant % BLOB_VARIANTS`, scaled to the box. */
+  | { type: "blob"; variant: number };
 
 // ---- geometry.rs ------------------------------------------------------------
 
@@ -192,6 +272,43 @@ export interface LayerCuts {
   layerId: string;
   cuts: Cut[];
   fix: Nudge | null;
+}
+
+// ---- frame.rs, layout.rs, stickers.rs, adjust.rs ---------------------------
+
+/** `frame_geometry`: a frame's even-odd paths in the local box. */
+export interface FrameGeometry {
+  /** Extra clip, intersected with the mask's; null = the mask alone. */
+  clip: PathCmd[] | null;
+  /** Filled with `Frame.color` under the clip; empty = nothing. */
+  paper: PathCmd[];
+}
+
+/** `list_layouts`: one collage template. */
+export interface LayoutInfo {
+  id: string;
+  label: string;
+  /** Slides it spans, 1..=3. */
+  slides: number;
+  /** Cells in fill order, normalised to the span (x 0..1 across all its slides, y 0..1). */
+  cells: Rect[];
+}
+
+/** `list_stickers`: one catalogue entry. */
+export interface StickerInfo {
+  id: string;
+  label: string;
+  category: string;
+  /** Width / height of the art. */
+  aspect: number;
+  /** The art uses `currentColor`, so `tint` changes it. */
+  tintable: boolean;
+}
+
+/** `list_filters`: one preset filter. */
+export interface FilterInfo {
+  id: FilterId;
+  label: string;
 }
 
 // ---- text.rs ----------------------------------------------------------------
@@ -293,6 +410,8 @@ export interface GcReport {
   thumbnailsDeleted: number;
   /** Text preview PNGs (`<cache>/text`), all swept at startup. */
   textPreviewsDeleted: number;
+  /** Sticker, fill and photo-adjust previews (`<cache>/previews`), swept like text. */
+  previewsDeleted: number;
   bytesFreed: number;
 }
 

@@ -54,6 +54,7 @@ export function defaultTextLayer(cx: number, cy: number, slideW: number): Layer 
     mask: null,
     locked: false,
     hidden: false,
+    frame: null,
   };
 }
 

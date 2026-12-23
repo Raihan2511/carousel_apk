@@ -37,6 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         masks(&checker, &gradient, &marker),
         text(),
         portrait_3x4(&checker, &gradient, &marker),
+        hidden(&marker),
     ] {
         let path = dir.join("projects").join(format!("{}.json", project.id));
         fs::write(&path, serde_json::to_string_pretty(&project)? + "\n")?;
@@ -302,6 +303,51 @@ fn text() -> Project {
                 },
                 tf(2160.0, 1080.0, 900.0, 300.0, -8.0, false, false),
             ),
+        ],
+    )
+}
+
+/// Schema v2 flags (Slice B, B2): an opaque magenta rect and a text, both
+/// hidden and both over a seam, must be drawn nowhere; a locked shape across
+/// the other seam is drawn as usual (the core ignores `locked`).
+fn hidden(marker: &Asset) -> Project {
+    let mut card = layer(
+        "locked-card",
+        LayerKind::Shape { shape: ShapeKind::Rect, fill: rgb(30, 140, 120) },
+        tf(2160.0, 900.0, 700.0, 360.0, 0.0, false, false),
+    );
+    card.locked = true;
+    let mut magenta = layer(
+        "hidden-magenta",
+        LayerKind::Shape { shape: ShapeKind::Rect, fill: rgb(255, 0, 255) },
+        tf(1080.0, 500.0, 500.0, 400.0, 0.0, false, false),
+    );
+    magenta.hidden = true;
+    let mut caption = layer(
+        "hidden-caption",
+        LayerKind::Text {
+            text: "Hidden text over a seam".into(),
+            font: "Inter".into(),
+            font_size: 96.0,
+            line_height: 1.2,
+            color: rgb(20, 20, 20),
+            align: TextAlign::Center,
+            weight: 400,
+            outline: None,
+            shadow: None,
+        },
+        tf(2160.0, 900.0, 900.0, 260.0, 0.0, false, false),
+    );
+    caption.hidden = true;
+    project(
+        "hidden",
+        "Hidden and locked layers across seams",
+        rgb(240, 240, 235),
+        vec![
+            layer("marker-seam-1", image(marker, CropRect::FULL), tf(1080.0, 500.0, 600.0, 450.0, 0.0, false, false)),
+            card,
+            magenta,
+            caption,
         ],
     )
 }

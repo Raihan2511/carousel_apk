@@ -227,6 +227,24 @@ describe("undo and redo", () => {
   });
 });
 
+describe("selection", () => {
+  it("an edit that hides the selected layer deselects it (plan B2)", async () => {
+    const { s } = await load(project("p0", [layer("a"), layer("b")]));
+    s().select("a");
+    const hide = (p: Project) => ({ ...p, layers: p.layers.map((l) => (l.id === "a" ? { ...l, hidden: true } : l)) });
+    s().applyEdit("Hide layer", hide);
+    expect(s().selectedId).toBeNull();
+    s().undo();
+    s().select("a");
+    s().redo();
+    expect(s().selectedId).toBeNull();
+
+    s().select("b");
+    s().applyEdit("Lock layer", (p) => ({ ...p, layers: p.layers.map((l) => ({ ...l, locked: true })) }));
+    expect(s().selectedId).toBe("b"); // locked stays selectable
+  });
+});
+
 describe("history per project", () => {
   it("is kept on reopen when the project is unchanged (key order does not matter)", async () => {
     const { s } = await load();

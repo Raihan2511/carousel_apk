@@ -78,9 +78,14 @@ export function drawBackground(
 
 /**
  * Draw one layer. `view` maps world → canvas (a uniform scale in the editor,
- * `world_to_slide` in the parity page).
+ * `world_to_slide` in the parity page). A hidden layer draws nothing: with
+ * `geometry::layers_on_slide` in the core, the only place `hidden` is
+ * enforced, so every view (canvas, strip, preview) agrees with the export.
+ * (The Layers sheet's row thumbnails alone draw a hidden layer, as a shown
+ * copy in a dimmed row: `thumbLayer`.)
  */
 export function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, sources: DrawSources, view: Matrix) {
+  if (layer.hidden) return;
   const t = layer.transform;
   const local = layerLocalToWorld(t);
 

@@ -151,15 +151,16 @@ pub fn layer_world_bounds(t: &Transform) -> Rect {
     Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
-/// Indices (bottom first) of layers whose bounds touch slide `index`.
-/// Export uses this to decode only what the slide needs.
+/// Indices (bottom first) of visible layers whose bounds touch slide `index`.
+/// Export uses this to decode only what the slide needs. The only place the
+/// core honours `Layer::hidden` (Slice B, B2).
 pub fn layers_on_slide(project: &Project, index: u32) -> Vec<usize> {
     let s = slide_rect(project.aspect, index);
     project
         .layers
         .iter()
         .enumerate()
-        .filter(|(_, l)| layer_world_bounds(&l.transform).intersects(&s))
+        .filter(|(_, l)| !l.hidden && layer_world_bounds(&l.transform).intersects(&s))
         .map(|(i, _)| i)
         .collect()
 }
@@ -432,10 +433,18 @@ mod tests {
             opacity: 1.0,
             blend: crate::model::BlendMode::Normal,
             mask: None,
+            locked: false,
+            hidden: false,
         });
         assert_eq!(layers_on_slide(&p, 0), vec![0]);
         assert_eq!(layers_on_slide(&p, 1), vec![0]);
         assert!(layers_on_slide(&p, 2).is_empty());
+
+        // Hidden: on no slide. Locked: drawn as usual.
+        p.layers[0].locked = true;
+        assert_eq!(layers_on_slide(&p, 0), vec![0]);
+        p.layers[0].hidden = true;
+        assert!((0..3).all(|i| layers_on_slide(&p, i).is_empty()));
     }
 
     #[test]

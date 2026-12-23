@@ -106,9 +106,12 @@ function shelveOpenProject(project: Project | null) {
   dropScheduledTransforms();
 }
 
-/** Keep the selection only if the layer still exists (undo may remove it). */
+/**
+ * Keep the selection only if the layer still exists (undo may remove it) and
+ * is not hidden (a hidden layer cannot be selected, plan B2).
+ */
 function keepSelection(project: Project, selectedId: string | null) {
-  return selectedId && project.layers.some((l) => l.id === selectedId) ? selectedId : null;
+  return selectedId && project.layers.some((l) => l.id === selectedId && !l.hidden) ? selectedId : null;
 }
 
 export const useEditor = create<EditorState>()((set, get) => ({
@@ -171,7 +174,13 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const after = fn(s.project);
     if (after === s.project) return;
     history = record(history, { label, before: s.project, after });
-    set({ project: after, editSeq: s.editSeq + 1, ...STALE_EXPORT, ...historyFields(history) });
+    set({
+      project: after,
+      editSeq: s.editSeq + 1,
+      selectedId: keepSelection(after, s.selectedId),
+      ...STALE_EXPORT,
+      ...historyFields(history),
+    });
   },
 
   addLayers: (added, label) =>

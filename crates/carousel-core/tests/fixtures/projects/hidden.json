@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 2,
+  "id": "hidden",
+  "name": "Hidden and locked layers across seams",
+  "aspect": "portrait4x5",
+  "slideCount": 3,
+  "background": {
+    "r": 240,
+    "g": 240,
+    "b": 235,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "marker-seam-1",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 500.0,
+        "width": 600.0,
+        "height": 450.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false
+    },
+    {
+      "id": "locked-card",
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 30,
+          "g": 140,
+          "b": 120,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 900.0,
+        "width": 700.0,
+        "height": 360.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": true,
+      "hidden": false
+    },
+    {
+      "id": "hidden-magenta",
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 255,
+          "g": 0,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1080.0,
+        "cy": 500.0,
+        "width": 500.0,
+        "height": 400.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": true
+    },
+    {
+      "id": "hidden-caption",
+      "kind": {
+        "type": "text",
+        "text": "Hidden text over a seam",
+        "font": "Inter",
+        "fontSize": 96.0,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 20,
+          "g": 20,
+          "b": 20,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2160.0,
+        "cy": 900.0,
+        "width": 900.0,
+        "height": 260.0,
+        "rotationDeg": 0.0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1.0,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": true
+    }
+  ]
+}

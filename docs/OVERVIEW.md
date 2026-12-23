@@ -34,7 +34,7 @@ someone swipes through the post. Later it also exports TikTok photo posts and a 
 ```mermaid
 flowchart LR
     P0["Phase 0<br/>Feasibility<br/>✅ emulator<br/>✅ phone speed"]:::now
-    P1["Phase 1<br/>Editor MVP<br/>🔨 Slice A built"]:::now
+    P1["Phase 1<br/>Editor MVP<br/>🔨 Slices A + B built"]:::now
     P2["Phase 2<br/>Collage kit"]:::todo
     P3["Phase 3<br/>Templates +<br/>Seam Safe"]:::todo
     P4["Phase 4<br/>Every format<br/>(TikTok, Reel)"]:::todo
@@ -51,7 +51,7 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 | Phase | Status | Gate to move on |
 |---|---|---|
 | 0 · Feasibility | ✅ all 13 pass on the emulator; **speed, memory and smoothness pass on a real phone** (realme P4 Pro, Android 16). Open: Instagram composer order and the 3:4 crop check | Owner confirms the two Instagram checks |
-| 1 · Editor MVP | **Slice A built, not yet committed or run on the phone** ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): dark Projects / Editor / Export done screens, undo/redo, snapping, project thumbnails, quality report. All free checks and the T3 parity test pass on the Mac. Slice B next: text tool, layers sheet, Seam Safe v1, Instagram preview | §5 acceptance list |
+| 1 · Editor MVP | **Slice A committed and pushed; Slice B built and passed on the emulator (2026-12-23), not yet on the phone.** Slice A ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): dark Projects / Editor / Export done screens, undo/redo, snapping, project thumbnails, quality report. Slice B ([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool with fonts, weight, outline and shadow; layers sheet (reorder, hide, lock); Seam Safe v1 with a one-tap fix and an export gate; Instagram-style swipe preview; schema v2. All free checks and the T3 parity test pass on the Mac. Neither slice has been run on the phone yet | §5 acceptance list |
 | 2 · Collage kit | Not started | Its checklist in §4 |
 | 3 · Templates + Smart | Not started | Its checklist in §4 |
 | 4 · Every format | Not started | Reel spike limits in §4 |
@@ -70,8 +70,9 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 | 2026-12-21 | Code review: 5 bugs + 2 test-tool problems fixed, each with a test, all re-checked on the emulator | (this doc) |
 | 2026-12-21 | **Phase 0 on a real phone** (realme P4 Pro 5G, Android 16): every speed and memory limit passes; Share now opens the system sheet (any app) | (this doc) |
 | 2026-12-22 | Phase 1 Slice A planned and approved ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)) | — |
-| 2026-12-22 | Phase 1 Slice A built (uncommitted): Projects, Editor and Export done screens, undo, snapping; free checks and parity green on the Mac | (uncommitted) |
-| next | Slice A on the emulator and the phone, then commit; owner checks the Instagram composer and 3:4 crop; Slice B | — |
+| 2026-12-22 | Phase 1 Slice A built: Projects, Editor and Export done screens, undo, snapping; free checks and parity green on the Mac; committed and pushed | `8e72b45` … `2715829` |
+| 2026-12-23 | Phase 1 Slice B built ([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool, layers sheet, Seam Safe v1, swipe preview, schema v2; free checks and parity green on the Mac; emulator run passed after 3 fixes (double tap, compact text sheet, view follows a seam fix) | (this doc) |
+| next | Slices A + B on the emulator (script in PHASE1_SLICE_B.md), then the phone (memory, typing latency); owner checks the Instagram composer and 3:4 crop | — |
 
 ---
 
@@ -104,19 +105,19 @@ Each phase ends with a **working APK on the phone**, all tests green, and a push
 
 ### Phase 1 · Editor MVP: "a real app you can use"
 The full spec is in §5 below.
-Slice A is built but not yet tried on the phone, so nothing below is ticked yet. 🔨 = built in Slice A,
-waiting for the phone run; B = Slice B.
+Slices A and B are built but not yet tried on the phone, so nothing below is ticked yet (a tick means it
+works on the phone). 🔨 = built (Slice A or B), waiting for the emulator and phone runs.
 - [ ] 🔨 Projects screen (list, new, open, duplicate, rename, delete with undo)
 - [ ] 🔨 Slide editor: zoom into one slide, swipe between slides, whole-panorama overview
 - [ ] 🔨 Move / resize / rotate with handles; snapping to seams, centres, edges
-- [ ] B · Layers list (reorder, lock, hide, delete, duplicate). Slice A has delete, duplicate and forward/backward on the selected layer
+- [ ] 🔨 Layers list (reorder, lock, hide, delete, duplicate): Slice B Layers sheet
 - [ ] 🔨 Undo / redo
-- [ ] B · Text tool: your own words, font, weight, size, colour, alignment
+- [ ] 🔨 Text tool: your own words, font, weight, size, colour, alignment (Slice B; plus outline and shadow)
 - [ ] 🔨 Choose size (3:4 default, 4:5, 1:1) and 2–20 slides
-- [ ] B · Instagram-style swipe preview
-- [ ] B · Seam Safe v1: warns when text sits on a cut
+- [ ] 🔨 Instagram-style swipe preview (Slice B)
+- [ ] 🔨 Seam Safe v1: warns when text sits on a cut, one-tap fix, export gate (Slice B)
 - [ ] 🔨 Export quality report
-- [ ] 🔨 Clean mobile design (replaces the Phase 0 test screen): dark Projects, Editor and Export done in Slice A; text, layers and preview sheets in B
+- [ ] 🔨 Clean mobile design (replaces the Phase 0 test screen): dark Projects, Editor and Export done in Slice A; text, layers and Seam Safe sheets and the preview in Slice B
 
 ### Phase 2 · Collage kit (your first pick after the editor)
 - [ ] Grid layouts inside a slide and across slides (2, 3, 4-up, mosaic)
@@ -187,7 +188,7 @@ flowchart LR
 
 ### Fix the Phase 0 known gaps
 - PNG proxies for photos with transparency (preview currently flattens to white). Cut from Slice A (its first cut item); still open
-- Text weight field in the model (Bold is bundled but can't be selected). Slice B (one v1→v2 migration)
+- Text weight field in the model (Bold is bundled but can't be selected). Built in Slice B (schema v2, one v1→v2 migration); waiting for the phone run
 - Check that the background is opaque when a project is loaded. Done in Slice A: `save_project` refuses a translucent background, an older file is repaired when read
 
 ### Acceptance (Phase 1 is done when)
@@ -329,6 +330,7 @@ flowchart LR
 | [docs/PHASE0_RESULTS.md](PHASE0_RESULTS.md) | Measured Phase 0 results, problems fixed, known gaps, how to reproduce |
 | [docs/IPC.md](IPC.md) | The contract between the UI and the Rust side (every command) |
 | [docs/PHASE1_SLICE_A.md](PHASE1_SLICE_A.md) | Phase 1 Slice A: decisions, contracts, lanes and how it is verified |
+| [docs/PHASE1_SLICE_B.md](PHASE1_SLICE_B.md) | Phase 1 Slice B: text tool, layers, Seam Safe v1, preview; decisions, contracts, results and known issues |
 | [docs/PHASE0_CODE_REVIEW.md](PHASE0_CODE_REVIEW.md) | Independent review of the Phase 0 code; all findings fixed (see PHASE0_RESULTS) |
 | [docs/RESEARCH.md](RESEARCH.md) | Market, platform rules, engagement data, user complaints, with sources |
 | [README.md](../README.md) | One-paragraph summary for visitors |
@@ -347,6 +349,7 @@ Things the plan promised that aren't done yet. They aren't hidden; each one is s
 | `cargo-deny` ban on network crates | PLAN §2 | Start of Phase 1. The app already has no internet permission. |
 | CI (GitHub Actions) running the free checks on every push | PLAN §1 | Phase 1 |
 | Refresh the local `CLAUDE.md` with real commands (`/port-setup`) | PLAN §10 | Before Phase 1 |
-| Known gaps: PNG transparency in preview, text weight, opaque-background check, worst-case export time | PHASE0_RESULTS | Phase 1 |
+| Known gaps: PNG transparency in preview, text weight, opaque-background check, worst-case export time | PHASE0_RESULTS | Phase 1 (text weight built in Slice B, opaque background done in Slice A) |
+| Slice B known issues: box-based Seam Safe, picker labels in stand-in faces, no downgrade to a Slice A APK (see [PHASE1_SLICE_B.md](PHASE1_SLICE_B.md) "Results / status") | PHASE1_SLICE_B | Emulator / phone run, then Phase 3 for ink-based Seam Safe |
 | Reopening a big project re-hashes every original photo (`proxy_info`): measure on the phone first | PHASE0_CODE_REVIEW | Phone run, then Phase 1 if slow |
-| Friendly import error text (shows the picker's copy name today) | PHASE0_RESULTS | Done in Slice A ("2 of 5 photos couldn't be added"; other failures in plain words, raw text in the log only). The autosave and preview errors still include the core's text |
+| Friendly import error text (shows the picker's copy name today) | PHASE0_RESULTS | Done in Slice A ("2 of 5 photos couldn't be added"; other failures in plain words, raw text in the log only). Autosave and preview errors are in plain words too since Slice B (raw text in the log only) |

@@ -220,8 +220,10 @@ Revised on 2026-12-20 after the market research in [RESEARCH.md](RESEARCH.md).
 
 Phase 1 is built in two slices. **Slice A** ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): Projects screen,
 slide editor with overview strip, undo/redo, move snapping, export quality report and the dark design.
-Built 2026-12-22, not yet committed or run on the phone. **Slice B**: text tool with weight, layers sheet,
-Seam Safe v1 and the Instagram swipe preview.
+Built 2026-12-22, committed and pushed, not yet run on the phone. **Slice B**
+([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool with weight, outline and shadow, layers sheet (hide,
+lock, reorder), schema v2, Seam Safe v1 and the Instagram swipe preview. Built 2026-12-23 with every free
+check and the T3 parity test green on the Mac; not yet run on the emulator or the phone.
 
 **Left out on purpose:** cloud sync, accounts, stock photo or music libraries (licensing, and they need
 the network), generative AI, and the 3×3 square "puzzle feed", which broke when Instagram's grid went tall.

@@ -1,4 +1,4 @@
-//! Asset mark-and-sweep, proxy trimming and export cleanup (lane A2).
+//! Asset mark-and-sweep, proxy trimming, export and preview cleanup (lanes A2, C3).
 //! Ages are driven by a fake clock against real file mtimes.
 #![cfg(feature = "engine")]
 
@@ -7,7 +7,10 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use carousel_core::gc::{ASSET_GRACE_MS, TEXT_PREVIEW_GRACE_MS, sweep, sweep_with_proxy_limit};
-use carousel_core::model::{Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Transform};
+use carousel_core::model::{
+    Aspect, AssetId, BlendMode, CropRect, Fill, FilterId, Frame, FrameStyle, ImageAdjust, Layer, LayerKind, Mask,
+    Project, Rgba8, Transform,
+};
 use carousel_core::platform::{AppDirs, Clock};
 use carousel_core::store::{delete_project, duplicate_project, save_project};
 
@@ -56,7 +59,7 @@ fn project_using(pid: &str, assets: &[u32]) -> Project {
     for &n in assets {
         p.layers.push(Layer {
             id: format!("l{n}"),
-            kind: LayerKind::Image { asset: id(n), src_width: 10, src_height: 10, crop: CropRect::FULL },
+            kind: LayerKind::Image { asset: id(n), src_width: 10, src_height: 10, crop: CropRect::FULL, adjust: None },
             transform: Transform {
                 cx: 5.0,
                 cy: 5.0,
@@ -71,6 +74,7 @@ fn project_using(pid: &str, assets: &[u32]) -> Project {
             mask: None,
             locked: false,
             hidden: false,
+            frame: None,
         });
     }
     p
@@ -266,4 +270,99 @@ fn text_previews_just_written_survive_the_sweep() {
     let later = sweep(&dirs, &FakeClock(now + TEXT_PREVIEW_GRACE_MS), HOUR).unwrap();
     assert_eq!(later.text_previews_deleted, 2);
     assert_eq!(fs::read_dir(dirs.text_previews()).unwrap().count(), 0);
+}
+
+/// Slice C: sticker, fill and adjusted-photo previews live in `<cache>/previews`
+/// and are swept by the same rule as text, counted on their own.
+#[test]
+fn previews_are_swept_like_text_previews() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    assert_eq!(dirs.previews(), dirs.cache.join("previews"));
+    file(&dirs.previews().join("00000000000000aa.png"), 70, now - TEXT_PREVIEW_GRACE_MS);
+    file(&dirs.previews().join("img_00000000000000bb.png"), 20, now - 3 * HOUR);
+    file(&dirs.previews().join("00000000000000cc.3.tmp.png"), 5, now - 2 * TEXT_PREVIEW_GRACE_MS);
+    file(&dirs.text_previews().join("00000000000000dd.png"), 300, now - HOUR);
+
+    let report = sweep(&dirs, &FakeClock(now), HOUR).unwrap();
+    assert_eq!(report.previews_deleted, 3);
+    assert_eq!(report.text_previews_deleted, 1, "text keeps its own count");
+    assert_eq!(report.bytes_freed, 95 + 300);
+    assert!(dirs.previews().is_dir(), "the folder itself stays");
+    assert_eq!(fs::read_dir(dirs.previews()).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(dirs.text_previews()).unwrap().count(), 0);
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(json["previewsDeleted"], 3);
+    assert_eq!(json["textPreviewsDeleted"], 1);
+
+    // Nothing left, nothing counted.
+    assert_eq!(sweep(&dirs, &FakeClock(now), HOUR).unwrap().previews_deleted, 0);
+}
+
+/// A preview the UI was just handed (younger than the grace) survives the
+/// startup sweep, in `previews/` as in `text/`.
+#[test]
+fn previews_just_written_survive_the_sweep() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    let fresh = dirs.previews().join("00000000000000cc.png");
+    let edge = dirs.previews().join("img_00000000000000dd.png");
+    let old = dirs.previews().join("00000000000000ee.png");
+    let text_fresh = dirs.text_previews().join("00000000000000ff.png");
+    file(&fresh, 30, now);
+    file(&edge, 10, now - TEXT_PREVIEW_GRACE_MS + 1);
+    file(&old, 50, now - TEXT_PREVIEW_GRACE_MS - 1);
+    file(&text_fresh, 40, now - TEXT_PREVIEW_GRACE_MS + 1);
+
+    let report = sweep(&dirs, &FakeClock(now), HOUR).unwrap();
+    assert_eq!((report.previews_deleted, report.text_previews_deleted), (1, 0));
+    assert_eq!(report.bytes_freed, 50);
+    assert!(fresh.exists(), "a preview written just now is kept");
+    assert!(edge.exists(), "a preview inside the grace is kept");
+    assert!(text_fresh.exists(), "a text preview inside the grace is kept");
+    assert!(!old.exists(), "a preview past the grace is swept");
+
+    // A minute later they are fair game.
+    let later = sweep(&dirs, &FakeClock(now + TEXT_PREVIEW_GRACE_MS), HOUR).unwrap();
+    assert_eq!((later.previews_deleted, later.text_previews_deleted), (2, 1));
+    assert_eq!(fs::read_dir(dirs.previews()).unwrap().count(), 0);
+}
+
+/// Schema v3: an image layer with a filter, blur, mask and frame still marks
+/// its asset (the key stays `"asset"`), and sticker and fill layers, which
+/// have no `"asset"` key, mark nothing.
+#[test]
+fn assets_of_adjusted_image_layers_are_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let now = 1_000 * HOUR;
+    let old = now - ASSET_GRACE_MS - HOUR;
+    asset(&dirs, 1, old); // referenced only by the adjusted image layer
+    asset(&dirs, 2, old); // referenced by nothing
+
+    let mut p = project_using("v3", &[1]);
+    let photo = &mut p.layers[0];
+    let LayerKind::Image { adjust, .. } = &mut photo.kind else { unreachable!() };
+    *adjust = Some(ImageAdjust { filter: Some(FilterId::Vintage), amount: 0.7, blur: 0.025 });
+    photo.mask = Some(Mask::Arch);
+    photo.frame = Some(Frame { style: FrameStyle::Polaroid, color: Rgba8::WHITE, size: 0.08 });
+    let mut sticker = photo.clone();
+    sticker.id = "s1".into();
+    sticker.kind = LayerKind::Sticker { sticker: "heart".into(), tint: Some(Rgba8::WHITE) };
+    sticker.frame = None;
+    let mut fill = photo.clone();
+    fill.id = "bg-1".into();
+    fill.kind = LayerKind::Fill { fill: Fill::Grain { base: Rgba8::WHITE, amount: 0.3, seed: 7 } };
+    p.layers.extend([sticker, fill]);
+    save_project(&dirs, &p).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dirs.projects().join("v3").join("project.json")).unwrap()).unwrap();
+    assert_eq!(saved["layers"][0]["kind"]["adjust"]["filter"], "vintage", "the adjust is saved");
+
+    let report = sweep(&dirs, &FakeClock(now), 7 * 24 * HOUR).unwrap();
+    assert_eq!(exists(&dirs, 1), (true, true, true), "marked through the adjusted image layer");
+    assert_eq!(exists(&dirs, 2), (false, false, false));
+    assert_eq!(report.assets_deleted, 1);
 }

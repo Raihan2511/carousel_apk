@@ -24,7 +24,8 @@ use cosmic_text::{
 };
 
 use crate::error::{Error, Result};
-use crate::model::{Layer, LayerKind, Rgba8, TextAlign, TextOutline, TextShadow};
+use crate::geometry::Rect;
+use crate::model::{Layer, LayerKind, Rgba8, TextAlign, TextInk, TextOutline, TextShadow};
 
 /// Bundled faces (assets/fonts, SIL OFL 1.1, each family's licence in
 /// `OFL-<Family>.txt`). Static instances only: cosmic-text picks faces by
@@ -248,22 +249,23 @@ fn layout(
     buffer
 }
 
-/// Calls `f(x0, y0, image)` for every glyph image, with (x0, y0) its top-left
-/// in raster pixels, the layout moved by `inset` world pixels right and down.
+/// Calls `f(line, x0, y0, image)` for every glyph image, with `line` the index
+/// of its laid-out line and (x0, y0) its top-left in raster pixels, the layout
+/// moved by `inset` world pixels right and down.
 fn each_glyph(
     buffer: &Buffer,
     font_system: &mut FontSystem,
     glyphs: &mut SwashCache,
     scale: f32,
     inset: f32,
-    mut f: impl FnMut(i32, i32, &SwashImage),
+    mut f: impl FnMut(usize, i32, i32, &SwashImage),
 ) {
-    for run in buffer.layout_runs() {
+    for (line, run) in buffer.layout_runs().enumerate() {
         let line_y = ((run.line_y + inset) * scale).round() as i32;
         for glyph in run.glyphs.iter() {
             let physical = glyph.physical((inset * scale, 0.0), scale);
             let Some(image) = glyphs.get_image(font_system, physical.cache_key) else { continue };
-            f(physical.x + image.placement.left, line_y + physical.y - image.placement.top, image);
+            f(line, physical.x + image.placement.left, line_y + physical.y - image.placement.top, image);
         }
     }
 }
@@ -298,6 +300,79 @@ pub fn fit_text_box(layer: &Layer, min_wrap_width: f64, fonts: &FontSet) -> Resu
         height: (lines as f64 * *line_height as f64 * font_size).ceil() + 2.0 * m,
         lines,
     })
+}
+
+/// Where a text layer's ink is, for Seam Safe on ink (Phase 2, P10): per
+/// laid-out line, the union of its glyph images at scale 1 grown by the effect
+/// margin, in local box pixels and clipped to the box. A line with no ink
+/// (blank) has no rect. An error for a layer that is not text.
+///
+/// Laid out exactly as [`rasterize_text`] lays it out (same face, inset and
+/// wrap), and grown as it draws the effects at scale 1: the outline dilates
+/// the glyphs by `floor(width)` px, the shadow is that shape moved by the
+/// rounded offset. So every pixel export inks lies inside a returned rect.
+pub fn measure_text(layer: &Layer, fonts: &FontSet) -> Result<TextInk> {
+    let LayerKind::Text { text, font, font_size, line_height, align, weight, outline, shadow, .. } = &layer.kind else {
+        return Err(Error::Render(format!("layer {} is not a text layer", layer.id)));
+    };
+    if !(font_size.is_finite() && *font_size > 0.0 && line_height.is_finite() && *line_height > 0.0) {
+        return Err(Error::Render(format!("layer {}: fontSize and lineHeight must be positive", layer.id)));
+    }
+    let box_w = layer.transform.width.abs() as f32;
+    let box_h = layer.transform.height.abs() as f32;
+    let effects = Effects::of(outline.as_ref(), shadow.as_ref(), *font_size);
+    let (family, weight) = fonts.face_for(font, *weight);
+    let m = effects.inset() + overhang_pad(family, *font_size);
+
+    let mut guard = fonts.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let Shaper { fonts: font_system, glyphs } = &mut *guard;
+    let buffer = layout(
+        font_system,
+        text,
+        family,
+        weight,
+        *font_size,
+        *line_height,
+        *align,
+        Some((box_w - 2.0 * m).max(0.0)),
+        Some((box_h - 2.0 * m).max(0.0)),
+    );
+
+    // Per line, the union of its glyph images: [x0, y0, x1, y1] in raster px,
+    // which at scale 1 are local box px.
+    let mut lines: Vec<Option<[i32; 4]>> = Vec::new();
+    each_glyph(&buffer, font_system, glyphs, 1.0, m, |line, x0, y0, image| {
+        let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
+        if gw <= 0 || gh <= 0 {
+            return;
+        }
+        if lines.len() <= line {
+            lines.resize(line + 1, None);
+        }
+        let g = [x0, y0, x0 + gw, y0 + gh];
+        lines[line] = Some(match lines[line] {
+            Some(u) => [u[0].min(g[0]), u[1].min(g[1]), u[2].max(g[2]), u[3].max(g[3])],
+            None => g,
+        });
+    });
+
+    let r = effects.outline.map_or(0, |(w, _)| w.floor() as i32);
+    let (sx, sy) = effects.shadow.map_or((0, 0), |(dx, dy, _)| (dx.round() as i32, dy.round() as i32));
+    let lines = lines
+        .into_iter()
+        .flatten()
+        .filter_map(|[x0, y0, x1, y1]| {
+            // The outlined shape, then its union with the shadow's copy of it.
+            let (x0, y0, x1, y1) = (x0 - r, y0 - r, x1 + r, y1 + r);
+            let (x0, x1) = (x0.min(x0 + sx), x1.max(x1 + sx));
+            let (y0, y1) = (y0.min(y0 + sy), y1.max(y1 + sy));
+            // Clipped to the box, as the render is.
+            let (x0, y0) = (f64::from(x0).max(0.0), f64::from(y0).max(0.0));
+            let (x1, y1) = (f64::from(x1).min(f64::from(box_w)), f64::from(y1).min(f64::from(box_h)));
+            (x1 > x0 && y1 > y0).then_some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+        })
+        .collect();
+    Ok(TextInk { lines })
 }
 
 /// Largest full-box raster [`render_text_layer`] will allocate (RGBA8, so
@@ -425,7 +500,7 @@ pub fn rasterize_text(
         band.fill([0.0; 4]);
         // Raster coordinates of this band's top-left pixel.
         let (ox, oy) = (window.x as i32, (window.y + band_top) as i32);
-        each_glyph(&buffer, font_system, glyphs, scale, m, |x0, y0, image| {
+        each_glyph(&buffer, font_system, glyphs, scale, m, |_, x0, y0, image| {
             let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
             for gy in 0..gh {
                 // Clip to the box (as the full render does), then to the band.
@@ -479,7 +554,7 @@ pub fn rasterize_text(
             let (wx0, wy0) = (ox - e, oy - e);
             let (ww, wh) = (window.w as i32 + 2 * e, band_h as i32 + 2 * e);
             let mut cover = vec![0f32; (ww * wh) as usize];
-            each_glyph(&buffer, font_system, glyphs, scale, m, |x0, y0, image| {
+            each_glyph(&buffer, font_system, glyphs, scale, m, |_, x0, y0, image| {
                 let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
                 for gy in 0..gh {
                     let y = y0 + gy;
@@ -648,6 +723,7 @@ mod tests {
             mask: None,
             locked: false,
             hidden: false,
+            frame: None,
         }
     }
 

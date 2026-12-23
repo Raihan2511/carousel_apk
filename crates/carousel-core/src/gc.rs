@@ -1,5 +1,6 @@
 //! LANE A2. Mark-and-sweep of unreferenced assets, proxy cache trimming,
-//! stale export cleanup, thumbnails of deleted projects, text previews.
+//! stale export cleanup, thumbnails of deleted projects, text and other
+//! core-drawn previews.
 
 use std::collections::HashSet;
 use std::fs;
@@ -27,14 +28,18 @@ pub struct GcReport {
     pub thumbnails_deleted: usize,
     /// Text preview bitmaps removed from `text/` (all but the youngest: B10).
     pub text_previews_deleted: usize,
+    /// Sticker, fill and adjusted-photo previews removed from `previews/`
+    /// (same rule as `text/`).
+    pub previews_deleted: usize,
     pub bytes_freed: u64,
 }
 
 pub const ASSET_GRACE_MS: u64 = 24 * 60 * 60 * 1000;
 pub const PROXY_CACHE_LIMIT_BYTES: u64 = 500 * 1024 * 1024;
-/// Text previews modified this recently survive a sweep: `render_text_preview`
-/// may have just returned the path to the UI, which has yet to load it (the
-/// startup sweep runs while the editor may already be drawing).
+/// Text and other previews modified this recently survive a sweep:
+/// `render_layer_preview` or `render_image_preview` may have just returned the
+/// path to the UI, which has yet to load it (the startup sweep runs while the
+/// editor may already be drawing).
 pub const TEXT_PREVIEW_GRACE_MS: u64 = 60 * 1000;
 
 /// Project files whose asset references keep an asset alive. The `.tmp` is
@@ -45,7 +50,8 @@ const PROJECT_FILES: [&str; 3] = ["project.json", "project.json.bak", "project.j
 /// Delete assets no project references and older than `ASSET_GRACE_MS`
 /// (by file mtime), trim proxies oldest-first above the limit, delete exports
 /// older than `exports_older_than_ms`, delete thumbnails of deleted projects,
-/// empty the text preview cache (but for files younger than `TEXT_PREVIEW_GRACE_MS`).
+/// empty the text and other preview caches (but for files younger than
+/// `TEXT_PREVIEW_GRACE_MS`).
 pub fn sweep(dirs: &AppDirs, clock: &dyn Clock, exports_older_than_ms: u64) -> Result<GcReport> {
     sweep_with_proxy_limit(dirs, clock, exports_older_than_ms, PROXY_CACHE_LIMIT_BYTES)
 }
@@ -65,15 +71,21 @@ pub fn sweep_with_proxy_limit(
     let (thumbnails, bytes) = thumbs::sweep_orphans(dirs)?;
     report.thumbnails_deleted += thumbnails;
     report.bytes_freed += bytes;
-    sweep_text_previews(dirs, now, &mut report)?;
+    let (text_previews, bytes) = sweep_previews(&dirs.text_previews(), now)?;
+    report.text_previews_deleted += text_previews;
+    report.bytes_freed += bytes;
+    let (previews, bytes) = sweep_previews(&dirs.previews(), now)?;
+    report.previews_deleted += previews;
+    report.bytes_freed += bytes;
     log::info!(
         target: "CarouselStudio",
-        "gc assets={} proxies={} exports={} thumbnails={} textPreviews={} freed={}",
+        "gc assets={} proxies={} exports={} thumbnails={} textPreviews={} previews={} freed={}",
         report.assets_deleted,
         report.proxies_deleted,
         report.exports_deleted,
         report.thumbnails_deleted,
         report.text_previews_deleted,
+        report.previews_deleted,
         report.bytes_freed
     );
     Ok(report)
@@ -236,20 +248,22 @@ fn sweep_exports(dirs: &AppDirs, now: u64, older_than_ms: u64, report: &mut GcRe
     Ok(())
 }
 
-/// Text previews are re-rendered on demand, and typing writes one per
-/// keystroke, so gc (startup only) removes every file in `text/` except those
-/// written in the last `TEXT_PREVIEW_GRACE_MS`, which the UI may be loading.
-fn sweep_text_previews(dirs: &AppDirs, now: u64, report: &mut GcReport) -> Result<()> {
-    for (path, meta) in list(&dirs.text_previews())? {
+/// Previews (`text/`, `previews/`) are re-rendered on demand, and typing or
+/// dragging a slider writes one per change, so gc (startup only) removes every
+/// file in `dir` except those written in the last `TEXT_PREVIEW_GRACE_MS`,
+/// which the UI may be loading. Returns the files removed and their bytes.
+fn sweep_previews(dir: &Path, now: u64) -> Result<(usize, u64)> {
+    let (mut deleted, mut freed) = (0, 0);
+    for (path, meta) in list(dir)? {
         if !meta.is_file() || now.saturating_sub(mtime_ms(&meta)) < TEXT_PREVIEW_GRACE_MS {
             continue;
         }
         if let Some(bytes) = remove_file(&path)? {
-            report.text_previews_deleted += 1;
-            report.bytes_freed += bytes;
+            deleted += 1;
+            freed += bytes;
         }
     }
-    Ok(())
+    Ok((deleted, freed))
 }
 
 fn tree_size(dir: &Path) -> Result<u64> {

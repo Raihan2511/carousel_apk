@@ -1,12 +1,14 @@
 //! Slice B text engine (lane L1): bundled families and weights, outline and
-//! shadow stamping, and `fit_text_box`.
+//! shadow stamping, and `fit_text_box`. Slice C (lane C5): `measure_text`,
+//! the ink Seam Safe checks.
 #![cfg(feature = "engine")]
 
 use std::time::Instant;
 
+use carousel_core::geometry::Rect;
 use carousel_core::model::{BlendMode, Layer, LayerKind, Rgba8, TextAlign, TextOutline, TextShadow, Transform};
 use carousel_core::text::{
-    FontFamily, FontSet, MAX_OUTLINE_FRACTION, OVERHANG_PAD, TextWindow, fit_text_box, rasterize_text,
+    FontFamily, FontSet, MAX_OUTLINE_FRACTION, OVERHANG_PAD, TextWindow, fit_text_box, measure_text, rasterize_text,
     render_text_layer,
 };
 
@@ -34,6 +36,7 @@ fn text(s: &str, font: &str, weight: u16, w: f64, h: f64) -> Layer {
         mask: None,
         locked: false,
         hidden: false,
+        frame: None,
     }
 }
 
@@ -267,6 +270,97 @@ fn fit_wraps_at_the_larger_of_box_and_minimum_and_counts_lines() {
     assert!((with.height - (lines.height + 2.0 * m)).abs() < 1e-3, "{with:?} vs {lines:?}");
     assert!((with.width - (lines.width + 2.0 * m)).abs() < 1e-3, "{with:?} vs {lines:?}");
     assert!(fit_text_box(&text("x", "Inter", 400, 10.0, 10.0), f64::NAN, &fonts).is_err());
+}
+
+/// `layer` with the box `fit_text_box` gives it at a `min_wrap` minimum wrap.
+fn fitted(mut layer: Layer, min_wrap: f64, fonts: &FontSet) -> Layer {
+    let fit = fit_text_box(&layer, min_wrap, fonts).unwrap();
+    layer.transform.width = fit.width;
+    layer.transform.height = fit.height;
+    layer
+}
+
+/// Every pixel the render inks lies inside one of `lines`.
+fn ink_inside(layer: &Layer, lines: &[Rect], fonts: &FontSet) {
+    let img = render_text_layer(layer, 1.0, fonts).unwrap();
+    for (x, y, p) in img.enumerate_pixels() {
+        if p[3] == 0 {
+            continue;
+        }
+        let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
+        assert!(
+            lines.iter().any(|r| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h),
+            "ink at ({x}, {y}) is outside {lines:?}"
+        );
+    }
+}
+
+/// Seam Safe on ink (P10): a centred line in a box wrapped for a longer one
+/// has ink only in its middle, one rect per laid-out line, top to bottom.
+#[test]
+fn centred_two_line_text_has_ink_narrower_than_the_box() {
+    let fonts = FontSet::bundled();
+    let layer = fitted(text("A much longer first line\nshort", "Inter", 400, 10.0, 10.0), 900.0, &fonts);
+    let (bw, bh) = (layer.transform.width, layer.transform.height);
+    let ink = measure_text(&layer, &fonts).unwrap();
+    assert_eq!(ink.lines.len(), 2, "{ink:?}");
+    let (first, second) = (ink.lines[0], ink.lines[1]);
+    for r in &ink.lines {
+        assert!(r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= bw && r.y + r.h <= bh, "{r:?} outside {bw}x{bh}");
+        // Centred: as much space on the left as on the right, give or take a glyph's side bearing.
+        assert!(((r.x + r.w / 2.0) - bw / 2.0).abs() < 8.0, "{r:?} not centred in {bw}");
+    }
+    assert!(first.w < bw && second.w < first.w / 2.0, "{ink:?} in {bw}");
+    assert!(first.y + first.h <= second.y + 1.0, "lines overlap: {ink:?}");
+    ink_inside(&layer, &ink.lines, &fonts);
+    // Local box px whatever the layer's place, turn or flip: the transform maps them.
+    let mut moved = layer.clone();
+    moved.transform = Transform { cx: 1234.0, cy: -50.0, rotation_deg: 33.0, flip_x: true, ..layer.transform };
+    assert_eq!(measure_text(&moved, &fonts).unwrap(), ink);
+}
+
+#[test]
+fn empty_text_has_no_ink_lines() {
+    let fonts = FontSet::bundled();
+    for s in ["", "   ", "\n\n"] {
+        let ink = measure_text(&text(s, "Inter", 400, 600.0, 300.0), &fonts).unwrap();
+        assert!(ink.lines.is_empty(), "{s:?}: {ink:?}");
+    }
+    // A blank line between two inked ones has no rect.
+    let ink = measure_text(&text("top\n\nbottom", "Inter", 400, 600.0, 300.0), &fonts).unwrap();
+    assert_eq!(ink.lines.len(), 2, "{ink:?}");
+}
+
+/// The outline grows the ink by its width on every side, the shadow adds its
+/// offset copy; still every inked pixel is inside, and nothing leaves the box.
+#[test]
+fn effects_widen_the_ink() {
+    let fonts = FontSet::bundled();
+    let plain = fitted(text("Ink", "Inter", 700, 10.0, 10.0), 600.0, &fonts);
+    let outline = Some(TextOutline { width: 6.0, color: NAVY });
+    let shadow = Some(TextShadow { dx: 5.0, dy: -3.0, color: RED });
+    let fx = fitted(styled(plain.clone(), outline, shadow), 600.0, &fonts);
+    let [p] = measure_text(&plain, &fonts).unwrap().lines[..] else { panic!("one line") };
+    let [e] = measure_text(&fx, &fonts).unwrap().lines[..] else { panic!("one line") };
+    assert_eq!(e.w, p.w + 2.0 * 6.0 + 5.0, "{p:?} → {e:?}");
+    assert_eq!(e.h, p.h + 2.0 * 6.0 + 3.0, "{p:?} → {e:?}");
+    ink_inside(&plain, &[p], &fonts);
+    ink_inside(&fx, &[e], &fonts);
+    for (layer, r) in [(&plain, p), (&fx, e)] {
+        assert!(r.x + r.w <= layer.transform.width && r.y + r.h <= layer.transform.height, "{r:?}");
+    }
+    // Swashes and every alignment: the measured rects still hold all the ink.
+    for align in [TextAlign::Left, TextAlign::Center, TextAlign::Right] {
+        let script = aligned(fitted(text("Joyful script\nswashes", "Pacifico", 400, 10.0, 10.0), 600.0, &fonts), align);
+        ink_inside(&script, &measure_text(&script, &fonts).unwrap().lines, &fonts);
+    }
+}
+
+#[test]
+fn measuring_a_non_text_layer_is_an_error() {
+    let mut layer = text("x", "Inter", 400, 10.0, 10.0);
+    layer.kind = LayerKind::Shape { shape: carousel_core::model::ShapeKind::Rect, fill: Rgba8::BLACK };
+    assert!(measure_text(&layer, &FontSet::bundled()).is_err());
 }
 
 /// Not a gate: prints what a typical typing-time preview costs (3 lines at

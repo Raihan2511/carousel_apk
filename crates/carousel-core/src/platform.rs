@@ -13,7 +13,7 @@ use crate::model::AssetId;
 pub struct AppDirs {
     /// Durable: projects and imported originals.
     pub data: PathBuf,
-    /// Disposable: proxies, thumbnails, exports. The OS may clear it.
+    /// Disposable: proxies, thumbnails, exports, previews. The OS may clear it.
     pub cache: PathBuf,
 }
 
@@ -37,6 +37,12 @@ impl AppDirs {
     /// Text preview bitmaps (`render_text_preview`): `<hash>.png`, swept by `gc` once a minute old.
     pub fn text_previews(&self) -> PathBuf {
         self.cache.join("text")
+    }
+    /// Other core-drawn preview bitmaps: `<hash>.png` (`render_layer_preview`
+    /// for stickers and fills) and `img_<hash>.*` (`render_image_preview`),
+    /// swept by `gc` once a minute old, like `text_previews`.
+    pub fn previews(&self) -> PathBuf {
+        self.cache.join("previews")
     }
     /// Original bytes of an asset.
     pub fn asset_original(&self, id: &AssetId) -> PathBuf {

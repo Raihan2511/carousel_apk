@@ -75,3 +75,6 @@ samples/
 
 # --- Logs ---
 *.log
+
+# Generated vitest reports (contain local paths)
+.vitest/

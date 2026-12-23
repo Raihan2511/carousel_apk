@@ -2,7 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 // T3 preview/export parity (plan §8, P0-12): `pnpm test:parity`.
 // The dev server serves parity.html; the spec renders each fixture project in
-// carousel-core (cargo example) and in Konva, then compares.
+// carousel-core (cargo example) and in Konva, then compares. It also serves
+// editor.html, the real editor driven by touch in e2e/editor-touch.spec.ts.
 const PORT = 1430;
 
 export default defineConfig({

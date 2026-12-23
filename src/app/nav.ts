@@ -7,6 +7,10 @@
 // the first entry, which tells a back from a forward and lets a refused move
 // be put back. A leave guard (e.g. "the autosave failed, stay") is asked
 // before every change and may refuse; the screen only changes once it agrees.
+//
+// Something open over a screen (a sheet) registers a back handler with
+// `pushBackHandler`: the hardware back button and `goBack` offer the press to
+// the newest handler first, and only change screens if none takes it.
 
 import { create } from "zustand";
 
@@ -159,8 +163,43 @@ export async function backToParent(): Promise<"moved" | "stayed" | "exit"> {
   return (await navigate(parent, { replace: true })) ? "moved" : "stayed";
 }
 
-/** Same as the Android back button. Does nothing on the bottom screen. */
+/** Back handlers, oldest first. An entry object, so one function can be pushed twice. */
+const backHandlers: { handle: () => boolean }[] = [];
+
+/**
+ * While something is open over the screen (a sheet), let it take the back
+ * press: `h` returns true if it handled it (e.g. closed itself). The newest
+ * handler is asked first, then older ones; if none takes it, back changes
+ * screens as usual. Returns the function that removes `h`.
+ */
+export function pushBackHandler(h: () => boolean): () => void {
+  const entry = { handle: h };
+  backHandlers.push(entry);
+  return () => {
+    const i = backHandlers.indexOf(entry);
+    if (i >= 0) backHandlers.splice(i, 1);
+  };
+}
+
+/** Offer a back press to the handlers, newest first; true if one took it. */
+function backHandled(): boolean {
+  // A copy: a handler may remove itself (or another) while it runs.
+  for (const { handle } of [...backHandlers].reverse()) {
+    try {
+      if (handle()) return true;
+    } catch (e) {
+      console.error("CarouselStudio back handler failed", e);
+    }
+  }
+  return false;
+}
+
+/**
+ * Same as the Android back button: an open sheet closes first. Does nothing
+ * else on the bottom screen.
+ */
 export function goBack(): void {
+  if (backHandled()) return;
   if (parentBack) {
     void backToParent();
     return;
@@ -170,7 +209,8 @@ export function goBack(): void {
 
 /**
  * Handle the Android back button in the app (Tauri 2.9+ `onBackButtonPress`).
- * `onExit` runs on Projects, where back leaves the app. Desktop and browsers
+ * Back handlers (`pushBackHandler`) are asked first. `onExit` runs on
+ * Projects, where back leaves the app. Desktop and browsers
  * never call the handler, so history navigation stays as it is there.
  * Returns a stop function.
  */
@@ -181,6 +221,7 @@ export function installHardwareBack(onExit: () => Promise<void>): () => void {
   void import("@tauri-apps/api/app")
     .then(({ onBackButtonPress }) =>
       onBackButtonPress(() => {
+        if (backHandled()) return;
         void backToParent().then((r) => (r === "exit" ? onExit() : undefined));
       }),
     )

@@ -186,4 +186,34 @@ describe("nav", () => {
     expect(await nav.backToParent()).toBe("moved");
     expect(screen()).toEqual(editor());
   });
+
+  it("back asks the newest handler first and only changes screens if none takes it", async () => {
+    const { nav, screen } = await load();
+    await nav.navigate(editor());
+    const order: string[] = [];
+    let sheetOpen = true;
+    const removeOld = nav.pushBackHandler(() => (order.push("old"), false));
+    const removeSheet = nav.pushBackHandler(() => {
+      order.push("sheet");
+      if (!sheetOpen) return false;
+      sheetOpen = false;
+      return true;
+    });
+
+    nav.goBack(); // closes the sheet, stays on the editor
+    await settle();
+    expect(order).toEqual(["sheet"]);
+    expect(sheetOpen).toBe(false);
+    expect(screen()).toEqual(editor());
+    expect(win.index).toBe(1);
+
+    removeSheet();
+    order.length = 0;
+    nav.goBack(); // nobody takes it: back to Projects
+    await settle();
+    expect(order).toEqual(["old"]);
+    expect(screen()).toEqual({ name: "projects" });
+    removeOld();
+    removeOld(); // idempotent
+  });
 });

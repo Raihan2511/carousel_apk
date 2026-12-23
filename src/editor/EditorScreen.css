@@ -1,4 +1,5 @@
-/* The editor screen: top bar, canvas, strip, bottom bar, busy overlay.
+/* The editor screen: top bar, canvas, strip, bottom bar (toolbar, selection
+   bar or crop bar), busy overlay.
    Colours and sizes come from src/ui/theme.css. */
 
 /* Heights other overlays steer around (the banner snackbar below, the dev
@@ -98,6 +99,25 @@
   padding: var(--space-2) 0;
 }
 
+/* The strip, then "+" (add slide) and "−" (remove the last one) at its end. */
+.overview-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: var(--space-2);
+}
+
+.overview-row .overview-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 0;
+}
+
+.overview-slide-actions {
+  flex: none;
+  display: flex;
+}
+
 /* ---- bottom bar ----------------------------------------------------------- */
 
 .editor-bottom {
@@ -133,6 +153,76 @@
 
 .editor-toolbar .icon-btn:disabled .icon-btn-label {
   color: var(--text-disabled);
+}
+
+/* The toolbar has more tools than fit across a 360 px phone: they scroll
+   sideways (no scrollbar), the pinned ones (Export) stay after them. When
+   they all fit, they spread out and centre as in the bars above. */
+.editor-tools-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.editor-tools-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* The right edge fades while more tools are off screen, and clears at the end
+   of the scroll. Without overflow (or on an older WebView) there is no fade. */
+@property --tools-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tools-fade {
+  from {
+    --tools-fade: 48px;
+  }
+  to {
+    --tools-fade: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .editor-tools-scroll {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--tools-fade)), transparent);
+    animation: tools-fade linear;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+.editor-tools-scroll .icon-btn {
+  flex: 1 0 auto;
+  min-width: 60px;
+}
+
+/* Auto margins take only the space left once every tool is at its widest,
+   and none when they overflow: the first tool can always be scrolled to. */
+.editor-tools-scroll > :first-child {
+  margin-left: auto;
+}
+
+.editor-tools-scroll > :last-child {
+  margin-right: auto;
+}
+
+.editor-tools > .icon-btn {
+  flex: none;
+  min-width: 64px;
+}
+
+/* A tool sheet not built yet. */
+.sheet-soon {
+  margin: var(--space-4) 0;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 /* The banner ("Restored your last edit") sits just above the bottom bar, not

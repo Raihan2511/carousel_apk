@@ -30,6 +30,7 @@ function layer(id: string, cx = 100): Layer {
     mask: null,
     locked: false,
     hidden: false,
+    frame: null,
   };
 }
 

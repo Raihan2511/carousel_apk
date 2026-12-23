@@ -1,16 +1,32 @@
-// What the editor's buttons do: add photos, the stress test and text, and the
-// selection bar's delete and duplicate. Each is one undoable step. (Moving a
-// layer up or down the stack lives in the Layers sheet: layers/layersTool.ts.)
+// What the editor's buttons do: add photos, the stress test and text, the
+// selection bar's delete and duplicate, and what the Slice D sheets call to
+// change the project (collage, sticker, background, a layer's style). Each is
+// one undoable step. (Moving a layer up or down the stack lives in the Layers
+// sheet: layers/layersTool.ts.)
 // Project-level flows live in src/app/session.ts, export, save and share in
 // src/export/actions.ts.
 
 import { run } from "../app/run";
 import { worldSize } from "../core/geometry";
 import * as ipc from "../core/ipc";
-import type { ImportFailure, Layer } from "../core/types";
-import { duplicateLayer, imageLayer, placePhotos, removeLayer, slideSize } from "./layerOps";
+import type { ImportedAsset, ImportFailure, Layer, Rgba8, StickerInfo } from "../core/types";
+import {
+  type BackgroundKind,
+  duplicateLayer,
+  imageLayer,
+  layerNoun,
+  newStickerLayer,
+  placePhotos,
+  removeBackgroundLayer,
+  removeLayer,
+  slideSize,
+  solidBackground,
+  updateLayer,
+  upsertBackgroundLayer,
+} from "./layerOps";
 import type { PreviewSources } from "./previewSources";
 import { newLayerId, useEditor } from "./store";
+import { useView } from "./view";
 
 const PICK_MAX = 20;
 const STRESS_LAYERS = 15;
@@ -31,6 +47,27 @@ function logImportFailures(failed: ImportFailure[]) {
 }
 
 /**
+ * Pick up to `max` photos and import them, registered with `sources`. Good
+ * photos come back even when others in the same pick fail; the failures are
+ * logged and the error line says how many. Runs inside a `run` flow.
+ */
+async function pickAndImport(sources: PreviewSources, max: number): Promise<ImportedAsset[]> {
+  const picked = await ipc.pickImages(max);
+  if (picked.length === 0) return [];
+  state().patch({ busy: `Importing ${picked.length}…` });
+  const t0 = performance.now();
+  const { imported: assets, failed } = await ipc.importFiles(picked.map((f) => f.path));
+  const batchMs = Math.round(performance.now() - t0);
+  if (failed.length > 0) {
+    logImportFailures(failed);
+    state().patch({ error: importFailureMessage(failed.length, picked.length) });
+  }
+  sources.registerAssets(assets);
+  state().patch({ importLog: [...state().importLog, ...assets], importBatchMs: batchMs });
+  return assets;
+}
+
+/**
  * Pick photos and add one layer per photo, filling slides left to right from
  * `startSlide` (the editor passes the slide on screen; default: the slide
  * after the last layer's, as in Phase 0). The whole pick is one undo step.
@@ -38,19 +75,7 @@ function logImportFailures(failed: ImportFailure[]) {
 export function importPhotos(sources: PreviewSources, startSlide?: number) {
   return run("Picking…", async () => {
     const projectId = state().project?.id;
-    const picked = await ipc.pickImages(PICK_MAX);
-    if (picked.length === 0) return;
-    state().patch({ busy: `Importing ${picked.length}…` });
-    const t0 = performance.now();
-    const { imported: assets, failed } = await ipc.importFiles(picked.map((f) => f.path));
-    const batchMs = Math.round(performance.now() - t0);
-    // Good photos are added even when others in the same pick fail.
-    if (failed.length > 0) {
-      logImportFailures(failed);
-      state().patch({ error: importFailureMessage(failed.length, picked.length) });
-    }
-    sources.registerAssets(assets);
-    state().patch({ importLog: [...state().importLog, ...assets], importBatchMs: batchMs });
+    const assets = await pickAndImport(sources, PICK_MAX);
     // Another project opened while the picker was up: these photos were not for it.
     if (!projectId || state().project?.id !== projectId) return;
     state().applyEdit(assets.length === 1 ? "Add photo" : `Add ${assets.length} photos`, (p) =>
@@ -59,9 +84,22 @@ export function importPhotos(sources: PreviewSources, startSlide?: number) {
   });
 }
 
-/** "photo", "text" or "shape": the noun in a step's name. */
-function noun(layer: Layer): string {
-  return layer.kind.type === "image" ? "photo" : layer.kind.type;
+/**
+ * Pick up to `max` photos and import them, adding nothing: the Layout and
+ * Background sheets place them themselves. Shows "Picking…" / "Importing N…"
+ * meanwhile, as `importPhotos` does, and reports failures the same way.
+ * Resolves to the photos imported, in pick order (the bad ones left out);
+ * `[]` if the pick was cancelled or failed, or another project opened
+ * meanwhile. Never rejects.
+ */
+export async function importAssets(sources: PreviewSources, max: number): Promise<ImportedAsset[]> {
+  let imported: ImportedAsset[] = [];
+  await run("Picking…", async () => {
+    const projectId = state().project?.id;
+    const assets = await pickAndImport(sources, max);
+    if (projectId && state().project?.id === projectId) imported = assets;
+  });
+  return imported;
 }
 
 function selectedLayer(): Layer | null {
@@ -73,7 +111,7 @@ function selectedLayer(): Layer | null {
 export function deleteSelected() {
   const layer = selectedLayer();
   if (!layer) return;
-  state().applyEdit(`Delete ${noun(layer)}`, (p) => removeLayer(p, layer.id));
+  state().applyEdit(`Delete ${layerNoun(layer)}`, (p) => removeLayer(p, layer.id));
   state().select(null);
 }
 
@@ -82,10 +120,61 @@ export function duplicateSelected() {
   const layer = selectedLayer();
   if (!layer) return;
   const copyId = newLayerId();
-  state().applyEdit(`Duplicate ${noun(layer)}`, (p) => duplicateLayer(p, layer.id, copyId));
+  state().applyEdit(`Duplicate ${layerNoun(layer)}`, (p) => duplicateLayer(p, layer.id, copyId));
   // During a gesture the edit waits for its end; select the copy only once it exists.
   if (state().project?.layers.some((l) => l.id === copyId)) state().select(copyId);
 }
+
+// ---- the Slice D sheets ----------------------------------------------------------
+
+/**
+ * One step `label` replacing layer `id` with `fn(layer)` (the layerOps
+ * helpers: `l => setMask(l, m)`, `setFrame`, `setAdjust`, `setTint`…). Unknown
+ * id, or `fn` returned the layer itself: no step.
+ */
+export function editLayer(id: string, label: string, fn: (l: Layer) => Layer): void {
+  state().applyEdit(label, (p) => updateLayer(p, id, fn));
+}
+
+/** Add a collage's layers (`newImageLayer`, bottom cell first) on top of the stack: one step "Add collage". */
+export function addCollage(layers: readonly Layer[]): void {
+  if (layers.length === 0) return;
+  state().applyEdit("Add collage", (p) => ({ ...p, layers: [...p.layers, ...layers] }));
+}
+
+/**
+ * Add sticker `info` (tinted `tint`) in the middle of the slide on screen, at
+ * its catalogue aspect: one step "Add sticker". Selects it, ready to move.
+ * Returns its id; null without a project.
+ */
+export function addSticker(info: StickerInfo, tint: Rgba8 | null = null): string | null {
+  const project = state().project;
+  if (!project) return null;
+  const [sw, sh] = slideSize(project);
+  const slide = Math.min(project.slideCount - 1, Math.max(0, useView.getState().currentSlide));
+  const layer = newStickerLayer(info, [(slide + 0.5) * sw, sh / 2], sw, tint);
+  state().applyEdit("Add sticker", (p) => ({ ...p, layers: [...p.layers, layer] }));
+  // During a gesture the edit waits for its end; select it only once it exists.
+  if (state().project?.layers.some((l) => l.id === layer.id)) state().select(layer.id);
+  return layer.id;
+}
+
+/** Make `kind` (a fill, or a blurred photo) the background layer: one step "Set background". */
+export function setBackground(kind: BackgroundKind): void {
+  state().applyEdit("Set background", (p) => upsertBackgroundLayer(p, kind));
+}
+
+/** A solid colour background: `project.background`, and no background layer. One step "Set background". */
+export function setSolidBackground(color: Rgba8): void {
+  state().applyEdit("Set background", (p) => solidBackground(p, color));
+}
+
+/** Remove the background layer, so the solid colour shows: one step "Remove background". */
+export function removeBackground(): void {
+  state().applyEdit("Remove background", removeBackgroundLayer);
+}
+
+// ---- dev panel ------------------------------------------------------------------
 
 /** P0-7: 15 image layers spread across the world, some crossing seams. */
 export function stress(sources: PreviewSources) {
@@ -135,6 +224,7 @@ export function addText() {
         mask: null,
         locked: false,
         hidden: false,
+        frame: null,
       },
     ],
     "Add text",

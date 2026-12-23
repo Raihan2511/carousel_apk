@@ -157,3 +157,112 @@ describe("selection bar", () => {
     expect(s().project).toBe(before);
   });
 });
+
+describe("Slice D actions", () => {
+  const RED = { r: 230, g: 57, b: 70, a: 255 };
+  const fill = { type: "fill", fill: { type: "paper", base: RED, seed: 1 } } as const;
+
+  it("importAssets imports and registers the photos but adds nothing", async () => {
+    const { actions, s } = await load();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    backend.picked = ["a.jpg", "broken.jpg"].map((n) => ({ path: `/cache/picked/${n}`, mime: "image/jpeg" }));
+    backend.importResult = {
+      imported: [asset(1)],
+      failed: [{ index: 1, name: "broken.jpg", error: "decode" }],
+    } satisfies ImportBatch;
+    const registered: unknown[] = [];
+    const sources = { registerAssets: (l: unknown[]) => registered.push(...l) } as never;
+
+    const got = await actions.importAssets(sources, 2);
+
+    expect(got).toEqual([asset(1)]);
+    expect(registered).toEqual([asset(1)]);
+    expect(s().project?.layers).toHaveLength(0);
+    expect(s().canUndo).toBe(false);
+    expect(s().error).toBe("1 of 2 photos couldn't be added.");
+    expect(s().busy).toBeNull();
+  });
+
+  it("importAssets gives [] for a cancelled pick, a failure, or another project", async () => {
+    const { actions, s } = await load();
+    expect(await actions.importAssets(fakeSources(), 3)).toEqual([]);
+
+    backend.picked = [{ path: "/cache/picked/a.jpg", mime: "image/jpeg" }];
+    backend.handlers.import_files = () => {
+      throw "disk full";
+    };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await actions.importAssets(fakeSources(), 3)).toEqual([]);
+    expect(s().error).not.toBeNull();
+
+    backend.handlers.import_files = () => {
+      s().loadProject(emptyProject("p1"));
+      return { imported: [asset(1)], failed: [] } satisfies ImportBatch;
+    };
+    expect(await actions.importAssets(fakeSources(), 3)).toEqual([]);
+  });
+
+  it("addSticker adds one in the middle of the slide on screen and selects it", async () => {
+    const { actions, s } = await load();
+    const view = await import("./view");
+    const { slideSize } = await import("./layerOps");
+    view.useView.setState({ currentSlide: 1 });
+    const id = actions.addSticker({ id: "star", label: "Star", category: "shapes", aspect: 1, tintable: true }, RED);
+    const [sw, sh] = slideSize(s().project!);
+    const l = s().project!.layers[0];
+    expect(l.id).toBe(id);
+    expect(l.kind).toEqual({ type: "sticker", sticker: "star", tint: RED });
+    expect([l.transform.cx, l.transform.cy]).toEqual([1.5 * sw, sh / 2]);
+    expect(s().selectedId).toBe(id);
+    expect(s().undoLabel).toBe("Add sticker");
+    actions.deleteSelected();
+    expect(s().undoLabel).toBe("Delete sticker");
+  });
+
+  it("addCollage is one step; editLayer one step per change, none for no change", async () => {
+    const { actions, s } = await load();
+    const ops = await import("./layerOps");
+    const crop = { x: 0, y: 0, w: 1, h: 1 };
+    const cells = [0, 1].map((k) => ops.newImageLayer(asset(k + 1), { x: k * 100, y: 0, w: 100, h: 100 }, crop));
+    actions.addCollage(cells);
+    actions.addCollage([]);
+    expect(s().project?.layers.map((l) => l.id)).toEqual(cells.map((l) => l.id));
+    expect(s().undoLabel).toBe("Add collage");
+
+    actions.editLayer(cells[0].id, "Change shape", (l) => ops.setMask(l, { type: "arch" }));
+    expect(s().project?.layers[0].mask).toEqual({ type: "arch" });
+    expect(s().undoLabel).toBe("Change shape");
+    actions.editLayer(cells[0].id, "Again", (l) => ops.setMask(l, { type: "arch" }));
+    actions.editLayer("zz", "Nothing", (l) => ops.setMask(l, null));
+    expect(s().undoLabel).toBe("Change shape");
+    s().undo();
+    s().undo();
+    expect(s().project?.layers).toHaveLength(0);
+  });
+
+  it("the background: set, replace, solid, remove, each one step", async () => {
+    const { actions, s } = await load();
+    actions.setBackground(fill);
+    const bg = s().project!.layers[0];
+    expect(bg).toMatchObject({ kind: fill, locked: true });
+    expect(s().undoLabel).toBe("Set background");
+    actions.setBackground(fill);
+    expect(s().project!.layers[0]).toBe(bg);
+
+    actions.removeBackground();
+    expect(s().project?.layers).toHaveLength(0);
+    expect(s().undoLabel).toBe("Remove background");
+    s().undo();
+    actions.setSolidBackground(RED);
+    expect(s().project).toMatchObject({ layers: [], background: RED });
+    expect(s().undoLabel).toBe("Set background");
+    s().undo();
+    expect(s().project?.layers[0].id).toBe(bg.id);
+
+    // Unlocked, it can be deleted: "Delete background".
+    s().applyEdit("Unlock layer", (p) => ({ ...p, layers: p.layers.map((l) => ({ ...l, locked: false })) }));
+    s().select(bg.id);
+    actions.deleteSelected();
+    expect(s().undoLabel).toBe("Delete background");
+  });
+});

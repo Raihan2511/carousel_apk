@@ -7,11 +7,40 @@
 // and `endGesture(label)` records the whole gesture as one. Frames that are
 // not transforms (typing into a text layer) go through `liveEdit`. History is
 // kept per project id while the app is open.
+//
+// Crop mode (Slice D): `setMode("crop", id)` takes the canvas over for one
+// photo. The crop being dragged is a draft held here (`crop.draft`), drawn by
+// the canvas and recorded only by `commitCrop`, as one step "Crop photo";
+// leaving with `setMode("edit")` drops it. Undo and redo wait meanwhile.
+// The tool sheets (layout, style, background, stickers) open through
+// `openSheet`: one at a time, never in crop mode.
 
 import { create } from "zustand";
 
-import type { DeviceInfo, ExportResult, ImportedAsset, Layer, Project, Transform } from "../core/types";
+import type { CropRect, DeviceInfo, ExportResult, ImportedAsset, Layer, Project, Transform } from "../core/types";
 import { emptyHistory, type History, record, redoStep, undoStep } from "./history";
+
+/** "edit": the toolbar and selection bar; "crop": the crop bar, gestures move the crop of `crop.layerId`. */
+export type EditorMode = "edit" | "crop";
+
+/** A crop-mode session. */
+export interface CropSession {
+  /** The image layer being cropped (selected). */
+  layerId: string;
+  /** Its crop when crop mode began. */
+  before: CropRect;
+  /** The crop as dragged so far: the canvas draws the layer with it; `commitCrop` records it. */
+  draft: CropRect;
+}
+
+/** The Slice D tool sheets, mounted by EditorScreen. */
+export type ToolSheet = "layout" | "style" | "background" | "stickers";
+
+/** The open tool sheet, and the layer it was opened for (null: from the toolbar). */
+export interface OpenSheet {
+  kind: ToolSheet;
+  layerId: string | null;
+}
 
 export interface EditorState {
   project: Project | null;
@@ -35,6 +64,10 @@ export interface EditorState {
   redoLabel: string | null;
   /** Between `beginGesture` and `endGesture`/`cancelGesture`; undo and redo wait. */
   gestureActive: boolean;
+  mode: EditorMode;
+  /** Set exactly while `mode` is "crop". */
+  crop: CropSession | null;
+  sheet: OpenSheet | null;
 
   loadProject(project: Project): void;
   /** Close the editor's project (its history is kept for a reopen). */
@@ -61,13 +94,33 @@ export interface EditorState {
   endGesture(label: string): void;
   /** Puts the project back as it was at `beginGesture`; records nothing. */
   cancelGesture(): void;
+  /** Ignored while a gesture is active or in crop mode. */
   undo(): void;
   redo(): void;
-  patch(p: Partial<Omit<EditorState, "project" | "editSeq" | DerivedKey>>): void;
+  /**
+   * "crop": enter crop mode for `layerId`, an unlocked, visible image layer:
+   * selects it, closes any tool sheet, starts a draft at its crop. Ignored
+   * without a project, during a gesture, already in crop mode, or for any
+   * other layer. "edit": leave crop mode, dropping the draft (Cancel).
+   */
+  setMode(mode: EditorMode, layerId?: string): void;
+  /** Crop mode: the draft crop (live, no step, no save). Ignored in edit mode. */
+  setCropDraft(crop: CropRect): void;
+  /** Crop mode: leave it, recording the draft as one step "Crop photo" (none if unchanged). */
+  commitCrop(): void;
+  /** Open tool sheet `kind` (closing any other), for `layerId` if given. Ignored without a project or in crop mode. */
+  openSheet(kind: ToolSheet, layerId?: string | null): void;
+  closeSheet(): void;
+  patch(p: Partial<Omit<EditorState, "project" | "editSeq" | DerivedKey | ModeKey>>): void;
 }
 
 /** Fields the store derives itself; `patch` cannot set them. */
 type DerivedKey = "canUndo" | "canRedo" | "undoLabel" | "redoLabel" | "gestureActive";
+/** Set only through `setMode`, `setCropDraft`, `commitCrop`, `openSheet` and `closeSheet`. */
+type ModeKey = "mode" | "crop" | "sheet";
+
+/** Edit mode, no crop draft, no tool sheet: how a project opens and closes. */
+const EDIT_MODE = { mode: "edit", crop: null, sheet: null } as const;
 
 /**
  * Any edit makes the last export out of date: forget it, so Save and Share
@@ -93,7 +146,7 @@ function historyFields(h: History) {
 }
 
 /** Deep equality of JSON values, ignoring key order. */
-function jsonEqual(a: unknown, b: unknown): boolean {
+export function jsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
@@ -137,6 +190,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   device: null,
   ...historyFields(emptyHistory),
   gestureActive: false,
+  ...EDIT_MODE,
 
   loadProject: (project) => {
     shelveOpenProject(get().project);
@@ -152,12 +206,20 @@ export const useEditor = create<EditorState>()((set, get) => ({
       galleryUris: null,
       ...historyFields(history),
       gestureActive: false,
+      ...EDIT_MODE,
     });
   },
 
   unloadProject: () => {
     shelveOpenProject(get().project);
-    set({ project: null, selectedId: null, ...STALE_EXPORT, ...historyFields(history), gestureActive: false });
+    set({
+      project: null,
+      selectedId: null,
+      ...STALE_EXPORT,
+      ...historyFields(history),
+      gestureActive: false,
+      ...EDIT_MODE,
+    });
   },
 
   select: (selectedId) => set({ selectedId }),
@@ -244,7 +306,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   undo: () => {
-    if (get().gestureActive) return;
+    if (get().gestureActive || get().mode === "crop") return;
     flushScheduledTransforms();
     const step = undoStep(history);
     if (!step) return;
@@ -259,7 +321,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   redo: () => {
-    if (get().gestureActive) return;
+    if (get().gestureActive || get().mode === "crop") return;
     flushScheduledTransforms();
     const step = redoStep(history);
     if (!step) return;
@@ -273,8 +335,54 @@ export const useEditor = create<EditorState>()((set, get) => ({
     }));
   },
 
+  setMode: (mode, layerId) => {
+    const s = get();
+    if (mode === "edit") {
+      if (s.mode === "crop") set({ mode: "edit", crop: null });
+      return;
+    }
+    if (s.mode === "crop" || s.gestureActive || !s.project) return;
+    const l = s.project.layers.find((x) => x.id === layerId);
+    if (!l || l.kind.type !== "image" || l.locked || l.hidden) return;
+    const crop = l.kind.crop;
+    set({ mode: "crop", crop: { layerId: l.id, before: crop, draft: crop }, sheet: null, selectedId: l.id });
+  },
+
+  setCropDraft: (draft) => {
+    const crop = get().crop;
+    if (crop) set({ crop: { ...crop, draft } });
+  },
+
+  commitCrop: () => {
+    const crop = get().crop;
+    if (!crop) return;
+    set({ mode: "edit", crop: null });
+    get().applyEdit("Crop photo", (p) => withCrop(p, crop.layerId, crop.draft));
+  },
+
+  openSheet: (kind, layerId = null) => {
+    const s = get();
+    if (!s.project || s.mode === "crop") return;
+    set({ sheet: { kind, layerId } });
+  },
+
+  closeSheet: () => set({ sheet: null }),
+
   patch: (p) => set(p),
 }));
+
+const sameCrop = (a: CropRect, b: CropRect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** Image layer `id` of `p` with `crop`; `p` itself if it is not an image or already has it. */
+function withCrop(p: Project, id: string, crop: CropRect): Project {
+  let changed = false;
+  const layers = p.layers.map((l) => {
+    if (l.id !== id || l.kind.type !== "image" || sameCrop(l.kind.crop, crop)) return l;
+    changed = true;
+    return { ...l, kind: { ...l.kind, crop: { ...crop } } };
+  });
+  return changed ? { ...p, layers } : p;
+}
 
 function applyDeferred() {
   const edits = deferred;

@@ -9,7 +9,7 @@
 import { create } from "zustand";
 
 import type { Layer, Matrix, Project, Rect } from "../../core/types";
-import { duplicateLayer, layerSlide, moveLayerTo, removeLayer, setLayerFlags } from "../layerOps";
+import { duplicateLayer, layerNoun, layerSlide, moveLayerTo, removeLayer, setLayerFlags } from "../layerOps";
 import { newLayerId, useEditor } from "../store";
 import { useView } from "../view";
 
@@ -86,10 +86,8 @@ function findLayer(id: string): Layer | null {
   return state().project?.layers.find((l) => l.id === id) ?? null;
 }
 
-/** "photo", "text" or "shape": the noun in a step's name, as in the selection bar's. */
-function noun(layer: Layer): string {
-  return layer.kind.type === "image" ? "photo" : layer.kind.type;
-}
+/** "photo", "text", "sticker", "background"…: the noun in a step's name, as in the selection bar's. */
+const noun = layerNoun;
 
 /** Hide layer `id`, or show it. Hiding the selection deselects it (the store). */
 export function toggleLayerHidden(id: string): void {

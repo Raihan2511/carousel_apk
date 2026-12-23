@@ -92,6 +92,39 @@ const PATHS = {
   alignLeft: <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />,
   alignCenter: <path d="M4 6h16M7 10h10M4 14h16M7 18h10" />,
   alignRight: <path d="M4 6h16M10 10h10M4 14h16M10 18h10" />,
+  /** Collage layouts: a frame split into cells. */
+  layout: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M12 3v18M12 12h9" />
+    </>
+  ),
+  /** A sticker with its corner peeling. */
+  sticker: (
+    <>
+      <path d="M14 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8l-7 7z" />
+      <path d="M14 21v-4a3 3 0 0 1 3-3h4M8.5 13.5a4 4 0 0 0 5 0" />
+    </>
+  ),
+  /** The background: a striped fill behind everything. */
+  background: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 13 13 3M9 21 21 9" />
+    </>
+  ),
+  crop: <path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2" />,
+  /** Photo style (mask, frame, filter). */
+  palette: (
+    <>
+      <path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.5 3.3A1.7 1.7 0 0 1 12 22z" />
+      <circle cx="7.5" cy="10.5" r="1" fill="currentColor" />
+      <circle cx="12" cy="7" r="1" fill="currentColor" />
+      <circle cx="16.5" cy="10.5" r="1" fill="currentColor" />
+    </>
+  ),
+  /** Back to the default (e.g. the crop that fills the frame). */
+  reset: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

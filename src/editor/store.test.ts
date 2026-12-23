@@ -18,6 +18,7 @@ function layer(id: string): Layer {
     mask: null,
     locked: false,
     hidden: false,
+    frame: null,
   };
 }
 
@@ -332,5 +333,150 @@ describe("history per project", () => {
     runFrames();
     expect(cx(s().project)).toBe(100);
     expect(s().editSeq).toBe(seq);
+  });
+});
+
+describe("crop mode (Slice D)", () => {
+  const CROP = { x: 0.1, y: 0.2, w: 0.5, h: 0.6 };
+  function photo(id: string, extra: Partial<Layer> = {}): Layer {
+    return {
+      ...layer(id),
+      kind: { type: "image", asset: "a".repeat(64), srcWidth: 400, srcHeight: 300, crop: { ...CROP }, adjust: null },
+      ...extra,
+    };
+  }
+  const cropOf = (p: Project | null, id = "ph") => {
+    const k = p?.layers.find((l) => l.id === id)?.kind;
+    return k?.type === "image" ? k.crop : null;
+  };
+
+  it("enters for an unlocked, visible photo: selects it, closes the sheet, drafts its crop", async () => {
+    const { s } = await load(project("p0", [layer("a"), photo("ph")]));
+    s().openSheet("layout");
+    s().setMode("crop", "ph");
+    expect(s()).toMatchObject({
+      mode: "crop",
+      selectedId: "ph",
+      sheet: null,
+      crop: { layerId: "ph", before: CROP, draft: CROP },
+    });
+  });
+
+  it("ignores anything but an unlocked, visible photo, a gesture, and a second entry", async () => {
+    const { s } = await load(
+      project("p0", [layer("a"), photo("ph"), photo("locked", { locked: true }), photo("hidden", { hidden: true })]),
+    );
+    for (const id of ["a", "locked", "hidden", "zz", undefined]) {
+      s().setMode("crop", id);
+      expect(s().mode).toBe("edit");
+      expect(s().crop).toBeNull();
+    }
+    s().beginGesture();
+    s().setMode("crop", "ph");
+    expect(s().mode).toBe("edit");
+    s().endGesture("Tap");
+
+    s().setMode("crop", "ph");
+    s().setMode("crop", "a");
+    expect(s().crop?.layerId).toBe("ph");
+  });
+
+  it("the draft is live and makes no step; Cancel (edit mode) drops it", async () => {
+    const { s } = await load(project("p0", [photo("ph")]));
+    const before = s().project;
+    const seq = s().editSeq;
+    s().setMode("crop", "ph");
+    s().setCropDraft({ x: 0, y: 0, w: 0.5, h: 0.5 });
+    expect(s().crop?.draft).toEqual({ x: 0, y: 0, w: 0.5, h: 0.5 });
+    expect(s().crop?.before).toEqual(CROP);
+    expect(s().project).toBe(before);
+    expect(s().editSeq).toBe(seq);
+
+    s().setMode("edit");
+    expect(s()).toMatchObject({ mode: "edit", crop: null, canUndo: false });
+    expect(s().project).toBe(before);
+    // Outside crop mode a draft goes nowhere.
+    s().setCropDraft({ x: 0, y: 0, w: 1, h: 1 });
+    expect(s().crop).toBeNull();
+  });
+
+  it("Done records the draft as one step, undone in one", async () => {
+    const { s } = await load(project("p0", [photo("ph")]));
+    s().setMode("crop", "ph");
+    s().setCropDraft({ x: 0.2, y: 0.2, w: 0.5, h: 0.6 });
+    s().setCropDraft({ x: 0.3, y: 0.1, w: 0.5, h: 0.6 });
+    s().commitCrop();
+    expect(s()).toMatchObject({ mode: "edit", crop: null, undoLabel: "Crop photo", selectedId: "ph" });
+    expect(cropOf(s().project)).toEqual({ x: 0.3, y: 0.1, w: 0.5, h: 0.6 });
+    s().undo();
+    expect(cropOf(s().project)).toEqual(CROP);
+    expect(s().canUndo).toBe(false);
+  });
+
+  it("Done with the crop unchanged makes no step", async () => {
+    const { s } = await load(project("p0", [photo("ph")]));
+    s().setMode("crop", "ph");
+    s().setCropDraft({ ...CROP });
+    s().commitCrop();
+    expect(s()).toMatchObject({ mode: "edit", canUndo: false });
+  });
+
+  it("undo and redo wait for crop mode to end", async () => {
+    const { s } = await load(project("p0", [photo("ph")]));
+    s().addLayers([layer("b")], "Add b");
+    s().setMode("crop", "ph");
+    s().undo();
+    expect(s().project?.layers).toHaveLength(2);
+    s().setMode("edit");
+    s().undo();
+    expect(s().project?.layers).toHaveLength(1);
+    s().setMode("crop", "ph");
+    s().redo();
+    expect(s().project?.layers).toHaveLength(1);
+  });
+
+  it("opening or closing a project leaves crop mode", async () => {
+    const { s } = await load(project("p0", [photo("ph")]));
+    s().setMode("crop", "ph");
+    s().loadProject(project("p1", [photo("ph")]));
+    expect(s()).toMatchObject({ mode: "edit", crop: null });
+    s().setMode("crop", "ph");
+    s().unloadProject();
+    expect(s()).toMatchObject({ mode: "edit", crop: null });
+  });
+});
+
+describe("tool sheets (Slice D)", () => {
+  it("one at a time, for a layer or none", async () => {
+    const { s } = await load();
+    expect(s().sheet).toBeNull();
+    s().openSheet("layout");
+    expect(s().sheet).toEqual({ kind: "layout", layerId: null });
+    s().openSheet("style", "a");
+    expect(s().sheet).toEqual({ kind: "style", layerId: "a" });
+    s().closeSheet();
+    expect(s().sheet).toBeNull();
+  });
+
+  it("not without a project, nor in crop mode; a project change closes it", async () => {
+    const { s } = await load();
+    s().openSheet("background");
+    s().loadProject(project("p1"));
+    expect(s().sheet).toBeNull();
+    s().unloadProject();
+    s().openSheet("stickers");
+    expect(s().sheet).toBeNull();
+
+    s().loadProject(
+      project("p2", [
+        {
+          ...layer("ph"),
+          kind: { type: "image", asset: "a".repeat(64), srcWidth: 4, srcHeight: 3, crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: null },
+        },
+      ]),
+    );
+    s().setMode("crop", "ph");
+    s().openSheet("style", "ph");
+    expect(s().sheet).toBeNull();
   });
 });

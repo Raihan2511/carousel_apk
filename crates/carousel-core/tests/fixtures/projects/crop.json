@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "crop",
   "name": "Cropped images across seams",
   "aspect": "portrait4x5",
@@ -23,7 +23,8 @@
           "y": 0.0,
           "w": 0.75,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 1080.0,
@@ -38,7 +39,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "marker-crop-bottom-rot20",
@@ -52,7 +54,8 @@
           "y": 0.25,
           "w": 1.0,
           "h": 0.75
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 2160.0,
@@ -67,7 +70,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "gradient-crop-centre",
@@ -81,7 +85,8 @@
           "y": 0.1,
           "w": 0.4,
           "h": 0.5
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 2160.0,
@@ -96,7 +101,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     }
   ]
 }

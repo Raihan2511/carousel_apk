@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "masks",
   "name": "Masks across seams",
   "aspect": "portrait4x5",
@@ -23,7 +23,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 1080.0,
@@ -41,7 +42,8 @@
         "radius": 160.0
       },
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "gradient-ellipse",
@@ -55,7 +57,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 2160.0,
@@ -72,7 +75,8 @@
         "type": "ellipse"
       },
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "marker-rounded-rot-25",
@@ -86,7 +90,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 1100.0,
@@ -104,7 +109,8 @@
         "radius": 60.0
       },
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "checker-triangle",
@@ -118,7 +124,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 2160.0,
@@ -155,7 +162,8 @@
         ]
       },
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "ellipse-screen",
@@ -182,7 +190,8 @@
       "blend": "screen",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     }
   ]
 }

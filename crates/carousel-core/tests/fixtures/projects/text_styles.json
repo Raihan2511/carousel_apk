@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "text_styles",
   "name": "Text styles across seams",
   "aspect": "portrait4x5",
@@ -36,7 +36,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "serif-bold-outline-rot6",
@@ -78,7 +79,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "serif-regular-shadow",
@@ -121,7 +123,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "sans-bold-both",
@@ -172,7 +175,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "sans-regular-plain",
@@ -206,7 +210,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     }
   ]
 }

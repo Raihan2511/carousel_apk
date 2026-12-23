@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "hidden",
   "name": "Hidden and locked layers across seams",
   "aspect": "portrait4x5",
@@ -23,7 +23,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 1080.0,
@@ -38,7 +39,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "locked-card",
@@ -65,7 +67,8 @@
       "blend": "normal",
       "mask": null,
       "locked": true,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "hidden-magenta",
@@ -92,7 +95,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": true
+      "hidden": true,
+      "frame": null
     },
     {
       "id": "hidden-caption",
@@ -126,7 +130,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": true
+      "hidden": true,
+      "frame": null
     }
   ]
 }

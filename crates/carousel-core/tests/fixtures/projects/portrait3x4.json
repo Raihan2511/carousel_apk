@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "portrait3x4",
   "name": "3:4 across seams",
   "aspect": "portrait3x4",
@@ -23,7 +23,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 1080.0,
@@ -38,7 +39,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "gradient-snapped",
@@ -52,7 +54,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 2480.0,
@@ -67,7 +70,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "checker-rot15-low",
@@ -81,7 +85,8 @@
           "y": 0.0,
           "w": 1.0,
           "h": 1.0
-        }
+        },
+        "adjust": null
       },
       "transform": {
         "cx": 2160.0,
@@ -96,7 +101,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     }
   ]
 }

@@ -1,6 +1,7 @@
-//! Schema v2 (Slice B, B1/B2): a v1 file migrates to exactly what the app
-//! writes today, a file from a newer app is reported and left alone, and a
-//! hidden layer is drawn nowhere while a locked one is drawn as usual.
+//! Schema migrations: a v1 (Slice A) or v2 (Slice B) file migrates to exactly
+//! what the app writes today (v3, Slice C), a file from a newer app is
+//! reported and left alone, and a hidden layer is drawn nowhere while a
+//! locked one is drawn as usual.
 #![cfg(feature = "engine")]
 
 use std::collections::HashMap;
@@ -50,18 +51,77 @@ fn v1_file_migrates_to_the_regenerated_fixture_and_renders_the_same() {
     let v1 = fs::read_to_string(manifest().join("tests/data/v1_project.json")).unwrap();
     // The copy must stay a real Slice A file.
     assert!(v1.contains("\"schemaVersion\": 1"), "tests/data/v1_project.json is no longer v1");
-    for field in ["locked", "hidden", "weight", "outline", "shadow"] {
+    for field in ["locked", "hidden", "weight", "outline", "shadow", "frame", "adjust"] {
         assert!(!v1.contains(&format!("\"{field}\"")), "v1 file already has `{field}`");
     }
 
     let migrated = parse_project(&v1).unwrap();
     assert_eq!(migrated.schema_version, SCHEMA_VERSION);
-    let (v2_json, v2) = fixture("text");
-    assert_eq!(migrated, v2);
-    // Byte for byte the JSON gen_fixtures (and the app) writes: every v2 field explicit.
-    assert_eq!(serde_json::to_string_pretty(&migrated).unwrap() + "\n", v2_json);
+    let (current_json, current) = fixture("text");
+    assert_eq!(migrated, current);
+    // Byte for byte the JSON gen_fixtures (and the app) writes: every current field explicit.
+    assert_eq!(serde_json::to_string_pretty(&migrated).unwrap() + "\n", current_json);
 
-    assert!(renders(&migrated) == renders(&v2), "migrated v1 project renders differently from text.json");
+    assert!(renders(&migrated) == renders(&current), "migrated v1 project renders differently from text.json");
+}
+
+#[test]
+fn v2_file_migrates_to_the_regenerated_fixture_and_renders_the_same() {
+    let v2 = fs::read_to_string(manifest().join("tests/data/v2_project.json")).unwrap();
+    // The copy must stay a real Slice B file, with images, text and both flags.
+    assert!(v2.contains("\"schemaVersion\": 2"), "tests/data/v2_project.json is no longer v2");
+    for field in ["frame", "adjust"] {
+        assert!(!v2.contains(&format!("\"{field}\"")), "v2 file already has `{field}`");
+    }
+    for kind in ["image", "shape", "text"] {
+        assert!(v2.contains(&format!("\"type\": \"{kind}\"")), "v2 file has no {kind} layer");
+    }
+
+    let migrated = parse_project(&v2).unwrap();
+    assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+    let (current_json, current) = fixture("hidden");
+    assert_eq!(migrated, current);
+    // Byte for byte: every layer gains `"frame": null`, every image kind `"adjust": null`.
+    assert_eq!(serde_json::to_string_pretty(&migrated).unwrap() + "\n", current_json);
+
+    assert!(renders(&migrated) == renders(&current), "migrated v2 project renders differently from hidden.json");
+}
+
+#[test]
+fn a_v3_field_already_present_in_a_v2_file_is_kept() {
+    let v2 = fs::read_to_string(manifest().join("tests/data/v2_project.json")).unwrap();
+    let frame = r#""frame": {"style": "thin", "color": {"r": 1, "g": 2, "b": 3, "a": 255}, "size": 0.05}"#;
+    let with_frame = v2.replacen("\"hidden\": false", &format!("\"hidden\": false, {frame}"), 1);
+    assert_ne!(with_frame, v2);
+    let p = parse_project(&with_frame).unwrap();
+    let frame = p.layers[0].frame.expect("frame kept");
+    assert_eq!((frame.color.b, frame.size), (3, 0.05));
+    assert!(p.layers[1..].iter().all(|l| l.frame.is_none()));
+}
+
+#[test]
+fn a_v4_file_is_newer_schema_and_left_untouched() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = AppDirs { data: tmp.path().join("data"), cache: tmp.path().join("cache") };
+    let (current_json, _) = fixture("hidden");
+    let v4 = current_json.replace(&format!("\"schemaVersion\": {SCHEMA_VERSION}"), "\"schemaVersion\": 4");
+    assert_eq!(SCHEMA_VERSION, 3, "update this test's version literal");
+    assert_ne!(v4, current_json);
+    let dir = dirs.projects().join("hidden");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("project.json");
+    fs::write(&path, &v4).unwrap();
+
+    assert!(matches!(parse_project(&v4), Err(Error::NewerSchema { found: 4, supported: 3 })));
+    match open_project(&dirs, "hidden") {
+        Err(Error::NewerSchema { found: 4, supported: 3 }) => {}
+        other => panic!("expected NewerSchema, got {other:?}"),
+    }
+    // Not renamed to `.corrupt-*`, no `.session`, content unchanged.
+    let names: Vec<String> =
+        fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(names, ["project.json"]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), v4);
 }
 
 #[test]

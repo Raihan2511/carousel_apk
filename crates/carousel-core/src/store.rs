@@ -12,7 +12,10 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::gc::mtime_ms;
-use crate::model::{Aspect, DEFAULT_TEXT_WEIGHT, LayerKind, MAX_SLIDES, MIN_SLIDES, Mask, Project, SCHEMA_VERSION};
+use crate::model::{
+    Aspect, DEFAULT_TEXT_WEIGHT, Fill, LayerKind, MAX_BLUR, MAX_FRAME_SIZE, MAX_SLIDES, MAX_STICKER_ID_CHARS,
+    MIN_SLIDES, Mask, Project, SCHEMA_VERSION,
+};
 use crate::platform::{AppDirs, Clock, SystemClock};
 
 const PROJECT_FILE: &str = "project.json";
@@ -302,7 +305,8 @@ pub fn parse_project(json: &str) -> Result<Project> {
 
 /// `MIGRATIONS[n]` turns schema n into n + 1, on raw JSON so old shapes never
 /// need Rust types. Bumping `model::SCHEMA_VERSION` means appending one here.
-const MIGRATIONS: [fn(&mut Value) -> Result<()>; SCHEMA_VERSION as usize] = [migrate_v0_to_v1, migrate_v1_to_v2];
+const MIGRATIONS: [fn(&mut Value) -> Result<()>; SCHEMA_VERSION as usize] =
+    [migrate_v0_to_v1, migrate_v1_to_v2, migrate_v2_to_v3];
 
 /// v0 (pre-release): no `schemaVersion`, no `name`.
 fn migrate_v0_to_v1(value: &mut Value) -> Result<()> {
@@ -325,6 +329,22 @@ fn migrate_v1_to_v2(value: &mut Value) -> Result<()> {
             kind.entry("weight").or_insert_with(|| Value::from(DEFAULT_TEXT_WEIGHT));
             kind.entry("outline").or_insert(Value::Null);
             kind.entry("shadow").or_insert(Value::Null);
+        }
+    }
+    Ok(())
+}
+
+/// v2 (Phase 1, Slice B): no `frame` on layers; image kinds have no
+/// `adjust`. Fields already present are kept, and a malformed shape is left
+/// for serde to reject. v2 had no sticker or fill kinds.
+fn migrate_v2_to_v3(value: &mut Value) -> Result<()> {
+    let Some(layers) = value.get_mut("layers").and_then(Value::as_array_mut) else { return Ok(()) };
+    for layer in layers.iter_mut().filter_map(Value::as_object_mut) {
+        layer.entry("frame").or_insert(Value::Null);
+        if let Some(kind) = layer.get_mut("kind").and_then(Value::as_object_mut)
+            && kind.get("type").and_then(Value::as_str) == Some("image")
+        {
+            kind.entry("adjust").or_insert(Value::Null);
         }
     }
     Ok(())
@@ -368,13 +388,46 @@ pub fn validate(project: &Project) -> Result<()> {
             LayerKind::Text { shadow: Some(sh), .. } if !(sh.dx.is_finite() && sh.dy.is_finite()) => {
                 return bad(format!("layer {}: non-finite text shadow offset", layer.id));
             }
+            LayerKind::Image { adjust: Some(a), .. } if !(0.0..=1.0).contains(&a.amount) => {
+                return bad(format!("layer {}: filter amount {} outside 0..=1", layer.id, a.amount));
+            }
+            LayerKind::Image { adjust: Some(a), .. } if !(0.0..=MAX_BLUR).contains(&a.blur) => {
+                return bad(format!("layer {}: blur {} outside 0..={MAX_BLUR}", layer.id, a.blur));
+            }
+            // An id that is well formed but not in the catalogue is not an
+            // error here: it renders nothing (with a warning), so a file from
+            // a build with more stickers still opens.
+            LayerKind::Sticker { sticker, .. } if !is_sticker_id(sticker) => {
+                return bad(format!(
+                    "layer {}: sticker id {sticker:?} is not 1..={MAX_STICKER_ID_CHARS} of [a-z0-9-]",
+                    layer.id
+                ));
+            }
+            LayerKind::Fill { fill: Fill::Linear { angle_deg, .. } } if !angle_deg.is_finite() => {
+                return bad(format!("layer {}: non-finite gradient angle", layer.id));
+            }
+            LayerKind::Fill { fill: Fill::Grain { amount, .. } } if !(0.0..=1.0).contains(amount) => {
+                return bad(format!("layer {}: grain amount {amount} outside 0..=1", layer.id));
+            }
             _ => {}
         }
+        // A blob's variant is taken mod `BLOB_VARIANTS` where it is drawn, so any value is valid.
         if matches!(&layer.mask, Some(Mask::RoundedRect { radius }) if !radius.is_finite()) {
             return bad(format!("layer {}: non-finite mask radius", layer.id));
         }
+        if let Some(f) = &layer.frame
+            && !(0.0..=MAX_FRAME_SIZE).contains(&f.size)
+        {
+            return bad(format!("layer {}: frame size {} outside 0..={MAX_FRAME_SIZE}", layer.id, f.size));
+        }
     }
     Ok(())
+}
+
+/// 1..=`MAX_STICKER_ID_CHARS` characters of `[a-z0-9-]`.
+fn is_sticker_id(id: &str) -> bool {
+    (1..=MAX_STICKER_ID_CHARS).contains(&id.len())
+        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// Ids are directory names: no separators, no `.`/`..`, not empty.

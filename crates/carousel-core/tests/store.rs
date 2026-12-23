@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use carousel_core::Error;
 use carousel_core::model::{
-    Aspect, AssetId, BlendMode, CropRect, Layer, LayerKind, Project, Rgba8, SCHEMA_VERSION, TextAlign, TextOutline,
-    TextShadow, Transform,
+    Aspect, AssetId, BlendMode, CropRect, Fill, FilterId, Frame, FrameStyle, ImageAdjust, Layer, LayerKind, Mask,
+    Project, Rgba8, SCHEMA_VERSION, TextAlign, TextOutline, TextShadow, Transform,
 };
 use carousel_core::platform::AppDirs;
 use carousel_core::store::{
@@ -30,6 +30,7 @@ fn project(id: &str, name: &str) -> Project {
             src_width: 4000,
             src_height: 3000,
             crop: CropRect::FULL,
+            adjust: None,
         },
         transform: Transform {
             cx: 1080.0,
@@ -45,6 +46,7 @@ fn project(id: &str, name: &str) -> Project {
         mask: None,
         locked: false,
         hidden: false,
+        frame: None,
     });
     p
 }
@@ -75,7 +77,8 @@ fn save_open_close_round_trip() {
     close_project(&dirs, "p1").unwrap(); // idempotent
     // JSON is camelCase for the TypeScript side.
     let json = fs::read_to_string(dir_of(&dirs, "p1").join("project.json")).unwrap();
-    assert!(json.contains("\"schemaVersion\": 2") && json.contains("\"slideCount\": 3"), "{json}");
+    let version = format!("\"schemaVersion\": {SCHEMA_VERSION}");
+    assert!(json.contains(&version) && json.contains("\"slideCount\": 3"), "{json}");
 }
 
 #[test]
@@ -146,6 +149,79 @@ fn text_style_fields_are_validated() {
         text(400, None, shadow(0.0, f32::NAN)),
     ] {
         assert!(matches!(save_project(&dirs, &bad), Err(Error::InvalidProject(_))), "{:?}", bad.layers[0].kind);
+    }
+}
+
+#[test]
+fn phase2_fields_are_validated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = app_dirs(tmp.path());
+    let with = |edit: &dyn Fn(&mut Layer)| {
+        let mut p = project("p1", "x");
+        edit(&mut p.layers[0]);
+        p
+    };
+    let frame = |size: f32| {
+        move |l: &mut Layer| l.frame = Some(Frame { style: FrameStyle::Polaroid, color: Rgba8::WHITE, size })
+    };
+    let adjust = |amount: f32, blur: f32| {
+        move |l: &mut Layer| {
+            if let LayerKind::Image { adjust, .. } = &mut l.kind {
+                *adjust = Some(ImageAdjust { filter: Some(FilterId::Mono), amount, blur });
+            }
+        }
+    };
+    let sticker = |id: &str| {
+        let id = id.to_owned();
+        move |l: &mut Layer| l.kind = LayerKind::Sticker { sticker: id.clone(), tint: None }
+    };
+    let fill = |fill: Fill| move |l: &mut Layer| l.kind = LayerKind::Fill { fill };
+    let linear = |angle_deg: f32| Fill::Linear { from: Rgba8::BLACK, to: Rgba8::WHITE, angle_deg };
+    let grain = |amount: f32| Fill::Grain { base: Rgba8::WHITE, amount, seed: 7 };
+
+    for ok in [
+        with(&frame(0.0)),
+        with(&frame(0.25)),
+        with(&adjust(0.0, 0.0)),
+        with(&adjust(1.0, 0.1)),
+        // Well formed but not in the catalogue: renders nothing, still opens.
+        with(&sticker("not-in-the-catalogue-9")),
+        with(&sticker(&"a".repeat(64))),
+        with(&fill(linear(-720.0))),
+        with(&fill(grain(1.0))),
+        with(&fill(Fill::Radial { inner: Rgba8::WHITE, outer: Rgba8::BLACK })),
+        with(&fill(Fill::Paper { base: Rgba8::WHITE, seed: u32::MAX })),
+        // Any variant: it is taken mod BLOB_VARIANTS when drawn.
+        with(&|l: &mut Layer| l.mask = Some(Mask::Blob { variant: 200 })),
+        with(&|l: &mut Layer| l.mask = Some(Mask::Arch)),
+    ] {
+        save_project(&dirs, &ok).unwrap();
+        let back = parse_project(&fs::read_to_string(dir_of(&dirs, "p1").join("project.json")).unwrap()).unwrap();
+        assert_eq!(back, ok);
+    }
+    for bad in [
+        with(&frame(-0.01)),
+        with(&frame(0.26)),
+        with(&frame(f32::NAN)),
+        with(&adjust(1.01, 0.0)),
+        with(&adjust(f32::NAN, 0.0)),
+        with(&adjust(0.5, 0.11)),
+        with(&adjust(0.5, -0.01)),
+        with(&sticker("")),
+        with(&sticker(&"a".repeat(65))),
+        with(&sticker("Heart")),
+        with(&sticker("../heart")),
+        with(&sticker("heart_1")),
+        with(&fill(linear(f32::INFINITY))),
+        with(&fill(grain(1.5))),
+        with(&fill(grain(f32::NAN))),
+    ] {
+        assert!(
+            matches!(save_project(&dirs, &bad), Err(Error::InvalidProject(_))),
+            "{:?} {:?}",
+            bad.layers[0].kind,
+            bad.layers[0].frame
+        );
     }
 }
 
@@ -245,9 +321,13 @@ fn v0_project_is_migrated() {
     // Current files parse unchanged; files from a newer app are refused.
     let current = serde_json::to_string(&project("p", "kept")).unwrap();
     assert_eq!(parse_project(&current).unwrap().name, "kept");
-    let future = current.replace("\"schemaVersion\":2", "\"schemaVersion\":3");
+    let newer = SCHEMA_VERSION + 1;
+    let future =
+        current.replace(&format!("\"schemaVersion\":{SCHEMA_VERSION}"), &format!("\"schemaVersion\":{newer}"));
     assert_ne!(future, current);
-    assert!(matches!(parse_project(&future), Err(Error::NewerSchema { found: 3, supported: SCHEMA_VERSION })));
+    assert!(
+        matches!(parse_project(&future), Err(Error::NewerSchema { found, supported: SCHEMA_VERSION }) if found == newer)
+    );
     assert!(parse_project("[]").is_err());
     assert!(parse_project("").is_err());
 }

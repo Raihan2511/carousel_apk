@@ -11,3 +11,7 @@ SHA-256: `cdb9ed06df5cc3be0c24f097407a490daee8ffce764fa8ff1dd66c8b5a591eb7`
 `v1_project.json` is `fixtures/projects/text.json` exactly as Slice A wrote it (schemaVersion 1: no
 `locked`/`hidden`, no text `weight`/`outline`/`shadow`). Never regenerate it: `tests/migration.rs`
 checks it migrates to, and renders exactly like, today's `text.json`.
+
+`v2_project.json` is `fixtures/projects/hidden.json` exactly as Slice B wrote it (schemaVersion 2: no
+layer `frame`, no image `adjust`). Never regenerate it: `tests/migration.rs` checks it migrates to, and
+renders exactly like, today's `hidden.json`.

@@ -23,6 +23,10 @@ pub enum Error {
     Render(String),
     #[error("platform: {0}")]
     Platform(String),
+    /// A caller passed something the call cannot use (e.g. a layout that
+    /// runs past the last slide).
+    #[error("invalid argument: {0}")]
+    InvalidArgument(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

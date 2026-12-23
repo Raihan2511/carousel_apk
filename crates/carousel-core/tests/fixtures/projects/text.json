@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "text",
   "name": "Text across seams",
   "aspect": "portrait4x5",
@@ -36,7 +36,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "blob-multiply",
@@ -63,7 +64,8 @@
       "blend": "multiply",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "headline",
@@ -97,7 +99,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     },
     {
       "id": "caption",
@@ -131,7 +134,8 @@
       "blend": "normal",
       "mask": null,
       "locked": false,
-      "hidden": false
+      "hidden": false,
+      "frame": null
     }
   ]
 }

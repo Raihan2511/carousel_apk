@@ -49,6 +49,7 @@ fn shape(id: &str, t: Transform, fill: Rgba8) -> Layer {
         mask: None,
         locked: false,
         hidden: false,
+        frame: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn project(id: &str, name: &str, aspect: Aspect, slides: u32) -> Project {
             src_width: 10,
             src_height: 10,
             crop: CropRect::FULL,
+            adjust: None,
         },
         transform: transform(500.0, 90_000.0, 10.0, 10.0),
         opacity: 1.0,
@@ -72,6 +74,7 @@ fn project(id: &str, name: &str, aspect: Aspect, slides: u32) -> Project {
         mask: None,
         locked: false,
         hidden: false,
+        frame: None,
     });
     p
 }

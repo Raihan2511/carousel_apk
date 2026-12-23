@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Bump when the JSON shape changes, and add a migration in `store`.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Instagram's carousel limits live here and nowhere else (plan §3).
 pub const MIN_SLIDES: u32 = 2;
@@ -102,6 +102,10 @@ pub struct Layer {
     /// `geometry::layers_on_slide` and the TS `drawLayer`).
     #[serde(default)]
     pub hidden: bool,
+    /// Vector frame drawn inside the box over the content (Phase 2, P2).
+    /// `None` = no frame.
+    #[serde(default)]
+    pub frame: Option<Frame>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,6 +117,10 @@ pub enum LayerKind {
         src_width: u32,
         src_height: u32,
         crop: CropRect,
+        /// Filter and blur, rendered by the core (Phase 2, P3/P4). `None` =
+        /// the photo as it is.
+        #[serde(default)]
+        adjust: Option<ImageAdjust>,
     },
     Text {
         text: String,
@@ -136,6 +144,19 @@ pub enum LayerKind {
         shape: ShapeKind,
         fill: Rgba8,
     },
+    /// One of the bundled SVG stickers (`stickers::CATALOG`), drawn by the
+    /// core into the layer box (Phase 2, P6). An unknown id draws nothing.
+    Sticker {
+        /// Catalogue id: 1..=`MAX_STICKER_ID_CHARS` of `[a-z0-9-]`.
+        sticker: String,
+        /// Replaces the SVG's `currentColor`. `None` = the art's own colours.
+        #[serde(default)]
+        tint: Option<Rgba8>,
+    },
+    /// A gradient, paper or grain drawn by the core into the layer box
+    /// (Phase 2, P5). The "Background" is a `Fill` at the bottom with an id
+    /// starting `bg-`; the core ignores the prefix.
+    Fill { fill: Fill },
 }
 
 /// Weight of text saved before schema v2.
@@ -226,4 +247,100 @@ pub enum Mask {
     Ellipse,
     /// Path in local coordinates.
     Path { commands: Vec<crate::geometry::PathCmd> },
+    /// A rectangle whose top is a half ellipse as wide as the box (Phase 2, P1).
+    Arch,
+    /// One of `BLOB_VARIANTS` preset closed curves scaled to the box; the
+    /// variant is taken mod `BLOB_VARIANTS` (Phase 2, P1).
+    Blob { variant: u8 },
+}
+
+/// Number of `Mask::Blob` shapes.
+pub const BLOB_VARIANTS: u8 = 3;
+
+/// Content of a `LayerKind::Fill`. Each is a pure function of the local
+/// pixel position, so a windowed render equals the crop of the full one.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Fill {
+    /// `from` at the start, `to` at the end, along `angle_deg` (clockwise,
+    /// 0 = left to right) across the box.
+    Linear { from: Rgba8, to: Rgba8, angle_deg: f32 },
+    /// `inner` at the box centre, `outer` at its corners.
+    Radial { inner: Rgba8, outer: Rgba8 },
+    /// `base` with a faint paper texture from `seed`.
+    Paper { base: Rgba8, seed: u32 },
+    /// `base` with film grain of strength `amount` (0..=1) from `seed`.
+    Grain { base: Rgba8, amount: f32, seed: u32 },
+}
+
+/// A frame drawn inside a layer's box, over its content (Phase 2, P2).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Frame {
+    pub style: FrameStyle,
+    /// Colour of the paper (the frame itself).
+    pub color: Rgba8,
+    /// Thickness as a fraction of `min(|width|, |height|)`, 0..=`MAX_FRAME_SIZE`.
+    pub size: f32,
+}
+
+/// Largest `Frame::size`.
+pub const MAX_FRAME_SIZE: f32 = 0.25;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FrameStyle {
+    /// A band of even width that follows the mask.
+    Thin,
+    /// Top and bottom bands with see-through sprocket holes.
+    Film,
+    /// A window with a deeper bottom margin.
+    Polaroid,
+    /// A jagged edge from a fixed seed, plus a paper band.
+    Torn,
+}
+
+/// Filter and blur of an image layer (Phase 2, P3/P4).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageAdjust {
+    /// `None` = no filter (only the blur, if any).
+    pub filter: Option<FilterId>,
+    /// Strength of the filter, 0..=1 (0 = none, 1 = the full look).
+    pub amount: f32,
+    /// Gaussian σ as a fraction of the source's long edge, 0..=`MAX_BLUR`
+    /// (0 = sharp).
+    pub blur: f32,
+}
+
+/// Largest `ImageAdjust::blur`.
+pub const MAX_BLUR: f32 = 0.1;
+
+/// The preset filters (`adjust::FILTERS` has their labels).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterId {
+    Warm,
+    Cool,
+    Film,
+    Faded,
+    Mono,
+    Noir,
+    Vivid,
+    Matte,
+    Vintage,
+    Golden,
+}
+
+/// Longest sticker id, in characters.
+pub const MAX_STICKER_ID_CHARS: usize = 64;
+
+/// Where a text layer's ink is (`text::measure_text`), for Seam Safe on ink
+/// (Phase 2, P10). One rect per laid-out line, in local box pixels at scale
+/// 1: the union of that line's glyph images grown by the effect margin.
+/// Empty when the text has no ink.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextInk {
+    pub lines: Vec<crate::geometry::Rect>,
 }

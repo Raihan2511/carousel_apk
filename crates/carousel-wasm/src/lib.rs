@@ -1,5 +1,7 @@
-//! LANE B. JSON-in/JSON-out wasm bindings over carousel_core::geometry so the
-//! Konva preview uses exactly the export's transforms.
+//! LANE B. JSON-in/JSON-out wasm bindings over carousel_core::geometry (and,
+//! from Slice C, the other non-engine modules: layout, crop, frame and the
+//! sticker and filter catalogues) so the Konva preview uses exactly the
+//! export's transforms.
 //!
 //! Every export is pure delegation: parse the model JSON, call the core, hand
 //! the result back. No geometry is computed here. Matrices come back as
@@ -7,8 +9,10 @@
 //! results (rects, path commands) come back as JSON strings in the core's serde
 //! shape, which `src/core/types.ts` mirrors.
 
-use carousel_core::geometry;
-use carousel_core::model::{Aspect, CropRect, Mask, Project, Transform};
+use std::collections::HashMap;
+
+use carousel_core::model::{Aspect, CropRect, Frame, Mask, Project, TextInk, Transform};
+use carousel_core::{adjust, crop, frame, geometry, layout, stickers};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
@@ -169,6 +173,102 @@ pub fn profile_grid_crop(aspect: &str) -> Result<String, JsError> {
     to_json(&geometry::profile_grid_crop(aspect)).map_err(js)
 }
 
+// ---- Slice C (Phase 2): collage kit ------------------------------------------
+
+/// Seam Safe on ink (P10), as JSON `LayerCuts[]`. `ink_json` is
+/// `Record<layerId, TextInk>` (`{lines: Rect[]}` in local box px); a text layer
+/// missing from it is checked on its box.
+#[wasm_bindgen]
+pub fn text_cut_issues_ink(project_json: &str, ink_json: &str) -> Result<String, JsError> {
+    let p: Project = parse("project", project_json).map_err(js)?;
+    let ink: HashMap<String, TextInk> = parse("ink", ink_json).map_err(js)?;
+    to_json(&geometry::text_cut_issues_ink(&p, &ink)).map_err(js)
+}
+
+/// A frame's paths on a `w × h` box (P2), as JSON `FrameGeometry`
+/// `{clip: PathCmd[] | null, paper: PathCmd[]}`. `mask_json` may be `null`.
+#[wasm_bindgen]
+pub fn frame_geometry(frame_json: &str, mask_json: &str, w: f64, h: f64) -> Result<String, JsError> {
+    let f: Frame = parse("frame", frame_json).map_err(js)?;
+    let m: Option<Mask> = parse("mask", mask_json).map_err(js)?;
+    to_json(&frame::frame_geometry(&f, m.as_ref(), w, h)).map_err(js)
+}
+
+/// The centred crop that makes the photo cover the box (P8), as JSON `CropRect`.
+#[wasm_bindgen]
+pub fn cover_crop(src_w: u32, src_h: u32, box_w: f64, box_h: f64) -> Result<String, JsError> {
+    to_json(&crop::cover_crop(src_w, src_h, box_w, box_h)).map_err(js)
+}
+
+/// `crop` after dragging the photo `(dx, dy)` local px (+dx: the photo moves
+/// right), as JSON `CropRect`.
+#[wasm_bindgen]
+pub fn pan_crop(
+    crop_json: &str,
+    box_w: f64,
+    box_h: f64,
+    src_w: u32,
+    src_h: u32,
+    dx: f64,
+    dy: f64,
+) -> Result<String, JsError> {
+    let c: CropRect = parse("crop", crop_json).map_err(js)?;
+    to_json(&crop::pan_crop(&c, box_w, box_h, src_w, src_h, dx, dy)).map_err(js)
+}
+
+/// `crop` after zooming the photo by `k` about local point `(fx, fy)`, as JSON
+/// `CropRect`.
+#[allow(clippy::too_many_arguments)]
+#[wasm_bindgen]
+pub fn zoom_crop(
+    crop_json: &str,
+    box_w: f64,
+    box_h: f64,
+    src_w: u32,
+    src_h: u32,
+    k: f64,
+    fx: f64,
+    fy: f64,
+) -> Result<String, JsError> {
+    let c: CropRect = parse("crop", crop_json).map_err(js)?;
+    to_json(&crop::zoom_crop(&c, box_w, box_h, src_w, src_h, k, fx, fy)).map_err(js)
+}
+
+/// Every collage template (P7), as JSON `LayoutInfo[]`.
+#[wasm_bindgen]
+pub fn list_layouts() -> Result<String, JsError> {
+    to_json(&layout::list_layouts()).map_err(js)
+}
+
+/// World rects of layout `id`'s cells from slide `start_slide`, as JSON
+/// `Rect[]`. Throws for an unknown id or a span past the last slide.
+#[wasm_bindgen]
+pub fn layout_cells(
+    aspect: &str,
+    slide_count: u32,
+    id: &str,
+    start_slide: u32,
+    gap: f64,
+    margin: f64,
+) -> Result<String, JsError> {
+    let aspect = parse_aspect(aspect).map_err(js)?;
+    let cells = layout::layout_cells(aspect, slide_count, id, start_slide, gap, margin)
+        .map_err(|e| js(e.to_string()))?;
+    to_json(&cells).map_err(js)
+}
+
+/// The sticker catalogue (P6), as JSON `StickerInfo[]`.
+#[wasm_bindgen]
+pub fn list_stickers() -> Result<String, JsError> {
+    to_json(&stickers::CATALOG).map_err(js)
+}
+
+/// The preset filters (P3), as JSON `FilterInfo[]`.
+#[wasm_bindgen]
+pub fn list_filters() -> Result<String, JsError> {
+    to_json(&adjust::FILTERS).map_err(js)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +377,94 @@ mod tests {
             profile_grid_crop("square").unwrap(),
             r#"{"x":135.0,"y":0.0,"w":810.0,"h":1080.0}"#
         );
+    }
+
+    #[test]
+    fn the_sample_has_every_phase2_kind_mask_and_field() {
+        let v: serde_json::Value = serde_json::from_str(SAMPLE).unwrap();
+        let layers = v["layers"].as_array().unwrap();
+        let kinds: Vec<&str> = layers.iter().map(|l| l["kind"]["type"].as_str().unwrap()).collect();
+        for kind in ["image", "text", "shape", "sticker", "fill"] {
+            assert!(kinds.contains(&kind), "no {kind} layer in the sample");
+        }
+        let masks: Vec<&str> = layers.iter().filter_map(|l| l["mask"]["type"].as_str()).collect();
+        for mask in ["rect", "roundedRect", "ellipse", "path", "arch", "blob"] {
+            assert!(masks.contains(&mask), "no {mask} mask in the sample");
+        }
+        assert!(layers.iter().any(|l| l["frame"].is_object()), "no frame in the sample");
+        assert!(layers.iter().any(|l| l["kind"]["adjust"].is_object()), "no adjust in the sample");
+    }
+
+    #[test]
+    fn phase2_lists_and_ink_round_trip_in_the_ts_json_shape() {
+        let filters: serde_json::Value = serde_json::from_str(&list_filters().unwrap()).unwrap();
+        assert_eq!(filters.as_array().unwrap().len(), 10);
+        assert_eq!(filters[0], serde_json::json!({"id": "warm", "label": "Warm"}));
+        assert_eq!(filters[9], serde_json::json!({"id": "golden", "label": "Golden"}));
+        let _: Vec<serde_json::Value> = serde_json::from_str(&list_stickers().unwrap()).unwrap();
+        let _: Vec<serde_json::Value> = serde_json::from_str(&list_layouts().unwrap()).unwrap();
+
+        // No ink measured: every text layer is checked on its box.
+        assert_eq!(
+            text_cut_issues_ink(SAMPLE, "{}").unwrap(),
+            text_cut_issues(SAMPLE).unwrap()
+        );
+        let frame = r#"{"style":"polaroid","color":{"r":255,"g":255,"b":255,"a":255},"size":0.08}"#;
+        let g: serde_json::Value =
+            serde_json::from_str(&frame_geometry(frame, "null", 400.0, 300.0).unwrap()).unwrap();
+        assert!(g["paper"].is_array() && (g["clip"].is_null() || g["clip"].is_array()), "{g}");
+        let crop: serde_json::Value =
+            serde_json::from_str(&cover_crop(4000, 3000, 300.0, 300.0).unwrap()).unwrap();
+        for k in ["x", "y", "w", "h"] {
+            assert!(crop[k].is_number(), "{crop}");
+        }
+    }
+
+    #[test]
+    fn phase2_geometry_comes_back_in_the_ts_json_shape() {
+        // Layouts: ten templates; cells are {x, y, w, h}; world rects from layout_cells.
+        let layouts: serde_json::Value = serde_json::from_str(&list_layouts().unwrap()).unwrap();
+        assert_eq!(layouts.as_array().unwrap().len(), 10);
+        assert_eq!(
+            layouts[0],
+            serde_json::json!({
+                "id": "split2v",
+                "label": "Side by side",
+                "slides": 1,
+                "cells": [{"x": 0.0, "y": 0.0, "w": 0.5, "h": 1.0}, {"x": 0.5, "y": 0.0, "w": 0.5, "h": 1.0}],
+            })
+        );
+        assert_eq!(
+            layout_cells("square", 3, "split2v", 1, 16.0, 16.0).unwrap(),
+            r#"[{"x":1096.0,"y":16.0,"w":516.0,"h":1048.0},{"x":1628.0,"y":16.0,"w":516.0,"h":1048.0}]"#
+        );
+
+        // Crops: a 4:3 photo in a square box is cropped at the sides.
+        assert_eq!(cover_crop(4000, 3000, 300.0, 300.0).unwrap(), r#"{"x":0.125,"y":0.0,"w":0.75,"h":1.0}"#);
+        let crop = r#"{"x":0.125,"y":0.0,"w":0.75,"h":1.0}"#;
+        assert_eq!(
+            pan_crop(crop, 300.0, 300.0, 4000, 3000, 1e6, 0.0).unwrap(),
+            r#"{"x":0.0,"y":0.0,"w":0.75,"h":1.0}"#
+        );
+        let zoomed: serde_json::Value =
+            serde_json::from_str(&zoom_crop(crop, 300.0, 300.0, 4000, 3000, 2.0, 150.0, 150.0).unwrap()).unwrap();
+        assert_eq!(zoomed["w"], 0.375);
+
+        // Frames: film has a clip with holes; thin follows the mask.
+        let film = r#"{"style":"film","color":{"r":0,"g":0,"b":0,"a":255},"size":0.1}"#;
+        let g: serde_json::Value = serde_json::from_str(&frame_geometry(film, "null", 400.0, 300.0).unwrap()).unwrap();
+        assert!(g["clip"].as_array().unwrap().len() > 5, "{g}");
+        let thin = r#"{"style":"thin","color":{"r":0,"g":0,"b":0,"a":255},"size":0.1}"#;
+        let g: serde_json::Value =
+            serde_json::from_str(&frame_geometry(thin, r#"{"type":"arch"}"#, 400.0, 300.0).unwrap()).unwrap();
+        assert!(g["clip"].is_null());
+        assert_eq!(g["paper"][0], serde_json::json!({"op": "moveTo", "x": 0.0, "y": 300.0}));
+
+        // Ink: the sample's text box crosses both seams, but a measured line at
+        // its left end (world x ≈ 920) is clear of them.
+        let ink = r#"{"txt-1":{"lines":[{"x":0,"y":0,"w":10,"h":10}]}}"#;
+        assert_eq!(text_cut_issues_ink(SAMPLE, ink).unwrap(), "[]");
+        // (The throwing paths build a JsError, which needs a wasm host:
+        // geometry.test.ts covers them.)
     }
 }

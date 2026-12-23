@@ -9,13 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use carousel_core::adjust;
 use carousel_core::export::{ExportReport, export_slides};
 use carousel_core::gc::{self, GcReport};
-use carousel_core::import::ImportedAsset;
-use carousel_core::model::{Aspect, Layer, Project};
-use carousel_core::platform::{AppDirs, Clock, SystemClock};
+use carousel_core::import::{ImportedAsset, PROXY_LONG_EDGE};
+use carousel_core::model::{Aspect, AssetId, Frame, Layer, LayerKind, Mask, Project, TextInk};
+use carousel_core::platform::{AppDirs, Clock, ImageProvider, SystemClock};
+use carousel_core::render;
 use carousel_core::store::{self, OpenedProject, ProjectSummary};
-use carousel_core::text::{self, FontFamily, TextFit, render_text_layer};
+use carousel_core::text::{self, FontFamily, TextFit};
 use carousel_core::thumbs;
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -132,11 +134,8 @@ pub async fn proxy_info(
         let importer = state.importer()?;
         let mut out = Vec::with_capacity(assets.len());
         for id in assets {
-            // Asset ids are BLAKE3 hex; anything else could escape assets/.
-            if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(format!("invalid asset id: {id}"));
-            }
-            let original = state.dirs.asset_original(&carousel_core::model::AssetId(id.clone()));
+            check_asset_id(&id)?;
+            let original = state.dirs.asset_original(&AssetId(id.clone()));
             if !original.exists() {
                 log::warn!(target: TAG, "proxy_info: missing original {id}");
                 continue;
@@ -328,47 +327,165 @@ pub async fn export_project(state: State<'_, Shared>, project: Project) -> CmdRe
     .await
 }
 
-/// Renders the text layer with the export's own text code and returns the
-/// path of a PNG under `<cache>/text/`, keyed by the layer's content and scale.
+/// Renders a core-drawn layer (text, sticker or fill) with the export's own
+/// code and returns the path of a PNG of its local box at `scale`:
+/// `<cache>/text/<h>.png` for text, `<cache>/previews/<h>.png` otherwise.
+#[tauri::command]
+pub async fn render_layer_preview(
+    state: State<'_, Shared>,
+    layer: Layer,
+    scale: f32,
+) -> CmdResult<String> {
+    layer_preview_file(state.inner().clone(), layer, scale, "render_layer_preview").await
+}
+
+/// `render_layer_preview` for text layers only, kept for existing callers.
 #[tauri::command]
 pub async fn render_text_preview(
     state: State<'_, Shared>,
     layer: Layer,
     scale: f32,
 ) -> CmdResult<String> {
-    if !(scale.is_finite() && scale > 0.0) {
-        return Err(format!("render_text_preview: invalid scale {scale}"));
+    if !matches!(layer.kind, LayerKind::Text { .. }) {
+        return Err(format!(
+            "render_text_preview: layer {} is not a text layer",
+            layer.id
+        ));
     }
-    let state = state.inner().clone();
+    layer_preview_file(state.inner().clone(), layer, scale, "render_text_preview").await
+}
+
+async fn layer_preview_file(
+    state: Shared,
+    layer: Layer,
+    scale: f32,
+    what: &'static str,
+) -> CmdResult<String> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(format!("{what}: invalid scale {scale}"));
+    }
+    let dir = match layer.kind {
+        LayerKind::Text { .. } => state.dirs.text_previews(),
+        LayerKind::Sticker { .. } | LayerKind::Fill { .. } => state.dirs.previews(),
+        LayerKind::Image { .. } | LayerKind::Shape { .. } => {
+            return Err(format!(
+                "{what}: layer {} is not drawn by the core",
+                layer.id
+            ));
+        }
+    };
     blocking(move || {
-        let key = serde_json::to_string(&layer).map_err(|e| e.to_string())?;
+        let key = serde_json::to_string(&LayerPreviewKey {
+            kind: &layer.kind,
+            width: layer.transform.width,
+            height: layer.transform.height,
+            mask: &layer.mask,
+            frame: &layer.frame,
+        })
+        .map_err(|e| e.to_string())?;
         let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
         scale.to_bits().hash(&mut hasher);
         let hash = hasher.finish();
 
-        let dir = state.dirs.text_previews();
         let path = dir.join(format!("{hash:016x}.png"));
-        if path.is_file() {
-            // Handed to the UI again: refresh its mtime so the startup gc
-            // (which keeps text previews younger than a minute) spares it.
-            if let Err(e) = std::fs::File::options()
-                .write(true)
-                .open(&path)
-                .and_then(|f| f.set_modified(SystemTime::now()))
-            {
-                log::warn!(target: TAG, "text cache touch failed: {e}");
-            }
+        if reuse_cached(&path) {
             return Ok(path_string(&path));
         }
         let fonts = state.fonts()?;
-        let image = guarded("text", || render_text_layer(&layer, scale, &fonts))?;
-        std::fs::create_dir_all(&dir).map_err(|e| format!("text cache: {e}"))?;
-        // Write then rename, so the webview never loads a half-written PNG.
-        let tmp = dir.join(format!("{hash:016x}.{}.tmp.png", next_counter()));
-        image.save(&tmp).map_err(|e| format!("text preview: {e}"))?;
-        std::fs::rename(&tmp, &path).map_err(|e| format!("text preview: {e}"))?;
+        let image = guarded("preview", || render::layer_preview(&layer, scale, &fonts))?;
+        write_then_rename(&path, |tmp| {
+            image.save(tmp).map_err(|e| format!("{what}: {e}"))
+        })?;
         Ok(path_string(&path))
+    })
+    .await
+}
+
+/// What a core-drawn layer's preview raster depends on, hashed for its cache
+/// file: the kind and the box size, plus the mask and frame so a raster that
+/// ever takes them into account cannot be served stale. Position, rotation,
+/// flips, opacity, blend, lock and visibility do not change it, so moving a
+/// layer reuses its file.
+#[derive(Serialize)]
+struct LayerPreviewKey<'a> {
+    kind: &'a LayerKind,
+    width: f64,
+    height: f64,
+    mask: &'a Option<Mask>,
+    frame: &'a Option<Frame>,
+}
+
+/// The photo of an image layer with `adjust` (filter, blur), made by the core
+/// (`adjust::image_preview`) from a proxy-sized decode of the original: long
+/// edge min(`long_edge`, the proxy's), or the blur size when blurred. Cached as
+/// `<cache>/previews/img_<h>.png`, keyed by the asset, the adjust and
+/// `long_edge`; the crop and transform play no part.
+#[tauri::command]
+pub async fn render_image_preview(
+    state: State<'_, Shared>,
+    layer: Layer,
+    long_edge: u32,
+) -> CmdResult<String> {
+    let LayerKind::Image {
+        asset,
+        src_width,
+        src_height,
+        adjust: Some(adjust),
+        ..
+    } = layer.kind
+    else {
+        return Err(format!(
+            "render_image_preview: layer {} is not an image with adjust",
+            layer.id
+        ));
+    };
+    if long_edge == 0 {
+        return Err("render_image_preview: longEdge must be positive".to_string());
+    }
+    check_asset_id(&asset.0)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        let key = serde_json::to_string(&(&asset, &adjust)).map_err(|e| e.to_string())?;
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        long_edge.hash(&mut hasher);
+        let hash = hasher.finish();
+
+        let path = state.dirs.previews().join(format!("img_{hash:016x}.png"));
+        if reuse_cached(&path) {
+            return Ok(path_string(&path));
+        }
+        let images = state.images()?;
+        // One decode the size of the proxy serves every `long_edge` (the
+        // decode cache keeps it). The cache may hand back a larger decode, so
+        // the proxy's long edge also caps the output.
+        let (w, h) = fit_long_edge(src_width, src_height, PROXY_LONG_EDGE);
+        let source = guarded("image preview", || images.image_for(&asset, w, h))?;
+        let edge = long_edge.min(PROXY_LONG_EDGE);
+        let image = guarded("image preview", || {
+            Ok(adjust::image_preview(
+                &source, &adjust, edge, src_width, src_height,
+            ))
+        })?;
+        drop(source);
+        write_then_rename(&path, |tmp| {
+            image
+                .save(tmp)
+                .map_err(|e| format!("render_image_preview: {e}"))
+        })?;
+        Ok(path_string(&path))
+    })
+    .await
+}
+
+/// Where a text layer's ink is, per line, in local box px (Seam Safe on ink).
+#[tauri::command]
+pub async fn measure_text(state: State<'_, Shared>, layer: Layer) -> CmdResult<TextInk> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let fonts = state.fonts()?;
+        guarded("measure text", || text::measure_text(&layer, &fonts))
     })
     .await
 }
@@ -427,8 +544,8 @@ pub async fn share_slides(state: State<'_, Shared>, files: Vec<String>) -> CmdRe
     .await
 }
 
-/// Core mark-and-sweep (which also empties the text preview cache), plus the
-/// scratch files this shell itself creates.
+/// Core mark-and-sweep (which also empties the text and other preview
+/// caches), plus the scratch files this shell itself creates.
 #[tauri::command]
 pub async fn gc_sweep(state: State<'_, Shared>) -> CmdResult<GcReport> {
     let state = state.inner().clone();
@@ -481,6 +598,15 @@ fn check_id(id: &str) -> CmdResult<()> {
     }
 }
 
+/// Asset ids are BLAKE3 hex; anything else could escape assets/.
+fn check_asset_id(id: &str) -> CmdResult<()> {
+    if id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(())
+    } else {
+        Err(format!("invalid asset id: {id}"))
+    }
+}
+
 /// Gallery and share only ever publish finished exports, nothing else from
 /// app-private storage.
 fn exported_files(dirs: &AppDirs, files: &[String]) -> CmdResult<Vec<PathBuf>> {
@@ -525,6 +651,59 @@ fn remove_older_than(dir: &Path, grace: Duration) -> u64 {
         }
     }
     freed
+}
+
+/// A cached preview about to be handed to the UI again: refresh its mtime so
+/// the startup gc (which keeps previews younger than a minute) spares it.
+/// False when there is no such file.
+fn reuse_cached(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    if let Err(e) = std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|f| f.set_modified(SystemTime::now()))
+    {
+        log::warn!(target: TAG, "preview cache touch failed: {e}");
+    }
+    true
+}
+
+/// Writes `path` through `<stem>.<n>.tmp.<ext>` beside it, then renames, so
+/// the webview never loads a half-written file. `write` picks the format from
+/// the temporary file's extension.
+fn write_then_rename(path: &Path, write: impl FnOnce(&Path) -> CmdResult<()>) -> CmdResult<()> {
+    let (Some(dir), Some(stem), Some(ext)) = (path.parent(), path.file_stem(), path.extension())
+    else {
+        return Err(format!(
+            "preview path {}: no folder or extension",
+            path.display()
+        ));
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("preview cache: {e}"))?;
+    let tmp = dir.join(format!(
+        "{}.{}.tmp.{}",
+        stem.to_string_lossy(),
+        next_counter(),
+        ext.to_string_lossy()
+    ));
+    write(&tmp)
+        .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| format!("preview cache: {e}")))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+}
+
+/// `w × h` scaled down (never up) so its long edge is at most `edge`, aspect kept.
+fn fit_long_edge(w: u32, h: u32, edge: u32) -> (u32, u32) {
+    let (w, h) = (w.max(1), h.max(1));
+    let long = w.max(h);
+    if long <= edge {
+        return (w, h);
+    }
+    let side = |v: u32| ((u64::from(v) * u64::from(edge)).div_ceil(u64::from(long)) as u32).max(1);
+    (side(w), side(h))
 }
 
 fn path_string(path: &Path) -> String {

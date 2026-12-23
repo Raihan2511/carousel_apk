@@ -1,8 +1,9 @@
 // The editor: top bar (back, project name, undo, redo), one slide at a time
 // on the canvas with its number, the overview strip, and at the bottom either
 // the toolbar or, while a layer is selected, the selection bar (same height,
-// so selecting never resizes the canvas). While a flow runs the busy overlay
-// covers everything and takes every touch.
+// so selecting never resizes the canvas). The text, layers and Seam Safe
+// sheets are mounted here and show nothing until opened. While a flow runs
+// the busy overlay covers everything and takes every touch.
 
 import { useShallow } from "zustand/react/shallow";
 
@@ -10,10 +11,13 @@ import { goBack } from "../app/nav";
 import { IconButton } from "../ui/IconButton";
 import { Snackbar } from "../ui/Snackbar";
 import { SlideCanvas } from "./Canvas";
+import { LayersSheet } from "./layers/LayersSheet";
 import { OverviewStrip } from "./OverviewStrip";
 import type { PreviewSources } from "./previewSources";
+import { SeamSafeSheet } from "./seam/SeamSafeSheet";
 import { SelectionBar } from "./SelectionBar";
 import { useEditor } from "./store";
+import { TextSheet } from "./text/TextSheet";
 import { Toolbar } from "./Toolbar";
 import { useView } from "./view";
 import "./EditorScreen.css";
@@ -113,6 +117,9 @@ export function EditorScreen({ sources }: EditorScreenProps) {
       <div className="editor-bottom">
         {hasSelection ? <SelectionBar disabled={busy} /> : <Toolbar sources={sources} disabled={busy} />}
       </div>
+      <TextSheet />
+      <LayersSheet sources={sources} />
+      <SeamSafeSheet />
       <Snackbar message={banner} onDismiss={() => patch({ banner: null })} />
       <BusyOverlay />
     </main>

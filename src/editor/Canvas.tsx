@@ -9,9 +9,15 @@
 //
 // Touch routing lives in `./gestures` (tap selects, drag on the selected layer
 // moves it, any other drag pans and settles on a slide, pinch scales/twists a
-// layer or zooms the view). A layer gesture is one undo step:
-// beginGesture → scheduleTransform per frame → endGesture(label), or
-// cancelGesture if the system takes the touch away or the canvas unmounts.
+// layer or zooms the view; hidden and locked layers are never hit; a double
+// tap on text edits it; a tap on a Seam Safe badge fixes that text). A layer
+// gesture is one undo step: beginGesture → scheduleTransform per frame →
+// endGesture(label), or cancelGesture if the system takes the touch away or
+// the canvas unmounts. A resize or pinch of a text bakes its scale into the
+// font size (`bakeTextScale`) with a `liveEdit` just before `endGesture`.
+//
+// The overlay, bottom to top: scrim, seams, Seam Safe cut highlights, snap
+// guides, the selection (outline only when locked), Seam Safe badges.
 
 import { useGesture } from "@use-gesture/react";
 import type Konva from "konva";
@@ -19,13 +25,18 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Layer as KLayer, Shape, Stage } from "react-konva";
 
 import { layerWorldBounds } from "../core/geometry";
-import type { Layer, Project, Rect, SnapGuide, Transform } from "../core/types";
+import type { Layer, LayerCuts, Project, Rect, SnapGuide, Transform } from "../core/types";
 import { drawBackground, drawLayer, type DrawSources } from "./draw";
 import {
+  BADGE_R_PX,
   containsPoint,
-  GESTURE_LABEL,
+  gestureLabel,
+  hitBadge,
   hitHandle,
   hitLayer,
+  isDoubleTap,
+  isHittable,
+  type LayerGesture,
   moveLayer,
   pinchLayer,
   type Point,
@@ -34,10 +45,15 @@ import {
   routePinch,
   routeTap,
   scaleLayer,
+  seamBadges,
   selectionHandles,
+  type TapStamp,
+  withTextScaleBaked,
 } from "./gestures";
 import type { PreviewSources } from "./previewSources";
+import { moveSelectedOffSeam, seamIssuesOf, useSeamIssues } from "./seam/seamSafe";
 import { scheduleTransform, useEditor } from "./store";
+import { editSelectedText } from "./text/textTool";
 import {
   type Box,
   clampView,
@@ -64,6 +80,10 @@ const SEAM_LIGHT = "rgba(255, 255, 255, 0.55)";
 const SEAM_DASH = 6;
 const HANDLE_R = 7;
 const KNOB_R = 9;
+/** Seam Safe: the cut lines and the badges. */
+const WARN = "#ffb020";
+const WARN_INK = "#1a1300";
+const CUT_LINE_PX = 3;
 /** A wheel pan this far (CSS px) moves on one slide when it settles. */
 const WHEEL_STEP_PX = 40;
 
@@ -111,11 +131,18 @@ interface Overlay {
   slideH: number;
   slideCount: number;
   selected: Transform | null;
+  /** A locked selection gets an outline and no handles. */
+  selectedLocked: boolean;
   guides: SnapGuide[];
+  issues: readonly LayerCuts[];
+  layers: readonly Layer[];
   accent: string;
 }
 
-/** Scrim outside the canvas, seams, snap guides and the selection, all in screen px. */
+/**
+ * Scrim outside the canvas, seams, the lines text is cut by, snap guides, the
+ * selection and the Seam Safe badges, in that order, all in screen px.
+ */
 function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overlay) {
   const [x0, y0] = worldToScreen(v, 0, 0);
   const [x1, y1] = worldToScreen(v, o.slideW * o.slideCount, o.slideH);
@@ -142,6 +169,26 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overla
   ctx.stroke();
   ctx.setLineDash([]);
 
+  if (o.issues.length > 0) {
+    ctx.beginPath();
+    for (const issue of o.issues) {
+      for (const c of issue.cuts) {
+        if (c.axis === "x") {
+          const [x] = worldToScreen(v, c.pos, 0);
+          ctx.moveTo(x, y0);
+          ctx.lineTo(x, y1);
+        } else {
+          const [, y] = worldToScreen(v, 0, c.pos);
+          ctx.moveTo(x0, y);
+          ctx.lineTo(x1, y);
+        }
+      }
+    }
+    ctx.lineWidth = CUT_LINE_PX;
+    ctx.strokeStyle = WARN;
+    ctx.stroke();
+  }
+
   if (o.guides.length > 0) {
     ctx.beginPath();
     for (const g of o.guides) {
@@ -165,27 +212,58 @@ function drawOverlay(ctx: CanvasRenderingContext2D, v: View, box: Box, o: Overla
     ctx.beginPath();
     h.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.closePath();
-    ctx.moveTo(...h.top);
-    ctx.lineTo(...h.rotate);
+    // Locked: the outline only, no knob or handles.
+    if (!o.selectedLocked) {
+      ctx.moveTo(...h.top);
+      ctx.lineTo(...h.rotate);
+    }
     ctx.lineWidth = 2;
     ctx.strokeStyle = o.accent;
     ctx.stroke();
 
-    ctx.lineWidth = 2;
-    for (const [x, y] of h.corners) {
+    if (!o.selectedLocked) {
+      ctx.lineWidth = 2;
+      for (const [x, y] of h.corners) {
+        ctx.beginPath();
+        ctx.arc(x, y, HANDLE_R, 0, 2 * Math.PI);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.strokeStyle = o.accent;
+        ctx.stroke();
+      }
       ctx.beginPath();
-      ctx.arc(x, y, HANDLE_R, 0, 2 * Math.PI);
-      ctx.fillStyle = "#ffffff";
+      ctx.arc(...h.rotate, KNOB_R, 0, 2 * Math.PI);
+      ctx.fillStyle = o.accent;
       ctx.fill();
-      ctx.strokeStyle = o.accent;
+      ctx.strokeStyle = "#ffffff";
       ctx.stroke();
     }
+  }
+
+  // A filled badge can be tapped to fix; an outlined one has no fix.
+  for (const b of seamBadges(o.issues, o.layers, v, box, boundsOf)) {
+    const [x, y] = b.at;
     ctx.beginPath();
-    ctx.arc(...h.rotate, KNOB_R, 0, 2 * Math.PI);
-    ctx.fillStyle = o.accent;
+    ctx.arc(x, y, BADGE_R_PX, 0, 2 * Math.PI);
+    ctx.fillStyle = b.fixable ? WARN : WARN_INK;
     ctx.fill();
-    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = WARN;
     ctx.stroke();
+    // "!"
+    const ink = b.fixable ? WARN_INK : WARN;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 6);
+    ctx.lineTo(x, y + 1);
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y + 5, 1.5, 0, 2 * Math.PI);
+    ctx.fillStyle = ink;
+    ctx.fill();
+    ctx.lineCap = "butt";
   }
   ctx.restore();
 }
@@ -200,18 +278,24 @@ type Interaction =
   | { kind: "zoomView"; view0: View; o0: Point }
   | { kind: "wheel"; startSlide: number; travel: number };
 
-const LABEL: Record<LayerDrag | "pinchLayer", string> = {
-  moveLayer: GESTURE_LABEL.moveLayer,
-  scaleLayer: GESTURE_LABEL.scaleLayer,
-  rotateLayer: GESTURE_LABEL.rotateLayer,
-  pinchLayer: GESTURE_LABEL.transformLayer,
+const GESTURE: Record<LayerDrag | "pinchLayer", LayerGesture> = {
+  moveLayer: "moveLayer",
+  scaleLayer: "scaleLayer",
+  rotateLayer: "rotateLayer",
+  pinchLayer: "transformLayer",
 };
 
 /** The system took the touch away (e.g. a navigation gesture): not a release. */
 const isCancelEvent = (e: Event | undefined) => e?.type === "pointercancel" || e?.type === "touchcancel";
 
-function transformOf(project: Project, id: string | null): Transform | null {
-  return (id && project.layers.find((l) => l.id === id)?.transform) || null;
+function layerOf(project: Project, id: string | null): Layer | null {
+  return (id && project.layers.find((l) => l.id === id)) || null;
+}
+
+/** The transform of layer `id` if a gesture may change it (not hidden or locked). */
+function editableTransform(project: Project, id: string | null): Transform | null {
+  const l = layerOf(project, id);
+  return l && isHittable(l) ? l.transform : null;
 }
 
 export function SlideCanvas({ sources }: { sources: PreviewSources }) {
@@ -224,6 +308,9 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
   const guides = useRef<SnapGuide[]>([]);
   /** Event time the last pinch began: a finger left over from it is not a tap. */
   const pinchStamp = useRef(-Infinity);
+  /** The last tap, for double taps; cleared once one is used. */
+  const lastTap = useRef<TapStamp | null>(null);
+  const issues = useSeamIssues();
   const box = useElementSize(boxRef);
   const [accent] = useState(
     () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#4c8dff",
@@ -277,12 +364,21 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
       case "moveLayer":
       case "scaleLayer":
       case "rotateLayer":
-      case "pinchLayer":
+      case "pinchLayer": {
         guides.current = [];
-        if (how === "cancel") ed.cancelGesture();
-        else ed.endGesture(LABEL[it.kind]);
+        if (how === "cancel") {
+          ed.cancelGesture();
+        } else {
+          // Text grows instead of re-wrapping: part of the same undo step.
+          if (it.kind === "scaleLayer" || it.kind === "pinchLayer") {
+            ed.liveEdit((p) => withTextScaleBaked(p, it.id, it.t0));
+          }
+          const kind = ed.project && layerOf(ed.project, it.id)?.kind.type;
+          ed.endGesture(gestureLabel(GESTURE[it.kind], kind || "image"));
+        }
         redraw();
         break;
+      }
       case "panView":
         if (how !== "interrupt") vs.settle(how === "end" ? flick : 0, it.startSlide);
         break;
@@ -298,14 +394,26 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
     }
   };
 
-  const tap = (p: Point) => {
+  const tap = (p: Point, time: number) => {
     const { project: pr, selectedId: sel, select } = useEditor.getState();
-    const v = useView.getState().view;
-    if (!pr || !v) return;
-    const t = transformOf(pr, sel);
-    const handle = t ? hitHandle(selectionHandles(t, v), ...p) : null;
-    const next = routeTap({ handle, topHit: hitLayer(pr.layers, ...screenToWorld(v, ...p)), selectedId: sel });
-    if (next !== sel) select(next);
+    const { view: v, box: b } = useView.getState();
+    if (!pr || !v || !b) return;
+    const t = editableTransform(pr, sel);
+    const top = hitLayer(pr.layers, ...screenToWorld(v, ...p));
+    const stamp: TapStamp = { time, at: p };
+    const doubleTap = isDoubleTap(lastTap.current, stamp);
+    lastTap.current = doubleTap ? null : stamp;
+    const route = routeTap({
+      badge: hitBadge(seamBadges(seamIssuesOf(pr), pr.layers, v, b, boundsOf), ...p),
+      handle: t ? hitHandle(selectionHandles(t, v), ...p) : null,
+      topHit: top?.id ?? null,
+      topHitIsText: top?.kind.type === "text",
+      selectedId: sel,
+      doubleTap,
+    });
+    if (route.id !== sel) select(route.id);
+    if (route.kind === "fixSeam") moveSelectedOffSeam();
+    else if (route.kind === "editText") editSelectedText();
   };
 
   const startDrag = (start: Point): Interaction | null => {
@@ -314,7 +422,7 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
     const v = vs.view;
     if (!ed.project || !v) return null;
     vs.stop();
-    const t0 = transformOf(ed.project, ed.selectedId);
+    const t0 = editableTransform(ed.project, ed.selectedId);
     const route = routeDrag({
       handle: t0 ? hitHandle(selectionHandles(t0, v), ...start) : null,
       onSelected: !!t0 && containsPoint(t0, ...screenToWorld(v, ...start)),
@@ -358,13 +466,13 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
     if (!ed.project || !v) return null;
     vs.stop();
     const w = screenToWorld(v, ...o);
-    const sel = transformOf(ed.project, ed.selectedId);
+    const sel = editableTransform(ed.project, ed.selectedId);
     const route = routePinch({
       selectedId: ed.selectedId,
       selectedHit: !!sel && containsPoint(sel, ...w),
-      topHit: hitLayer(ed.project.layers, ...w),
+      topHit: hitLayer(ed.project.layers, ...w)?.id ?? null,
     });
-    const t0 = route.kind === "transformLayer" ? transformOf(ed.project, route.id) : null;
+    const t0 = route.kind === "transformLayer" ? editableTransform(ed.project, route.id) : null;
     if (route.kind === "zoomView" || !t0) return { kind: "zoomView", view0: v, o0: o };
     if (route.id !== ed.selectedId) ed.select(route.id);
     ed.beginGesture();
@@ -396,7 +504,7 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
       onDrag: (st) => {
         const { first, last, tap: isTap, initial, xy, event, memo, cancel, canceled, velocity, direction } = st;
         if (isTap) {
-          if (!active.current && pinchStamp.current < st.startTime) tap(local(...xy));
+          if (!active.current && pinchStamp.current < st.startTime) tap(local(...xy), st.timeStamp);
           return;
         }
         let it = memo as Interaction | null | undefined;
@@ -483,7 +591,7 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
   }, []);
 
   const [slideW, slideH] = aspect ? slideSize(aspect) : [0, 0];
-  const selected = project ? transformOf(project, selectedId) : null;
+  const selectedLayer = project ? layerOf(project, selectedId) : null;
 
   return (
     <div className="slide-canvas" ref={boxRef}>
@@ -511,8 +619,11 @@ export function SlideCanvas({ sources }: { sources: PreviewSources }) {
                   slideW,
                   slideH,
                   slideCount,
-                  selected,
+                  selected: selectedLayer && !selectedLayer.hidden ? selectedLayer.transform : null,
+                  selectedLocked: !!selectedLayer?.locked,
                   guides: guides.current,
+                  issues,
+                  layers: project.layers,
                   accent,
                 });
               }}

@@ -1,12 +1,15 @@
-// The editor's bottom toolbar, built from one config array. Tools that are
-// not built yet stay in the config with `ready: false` and are not shown, so
-// Slice B turns one on by giving it `run` and flipping the flag.
+// The editor's bottom toolbar, built from one config array. A tool that is
+// not built yet stays in the config with `ready: false` and is not shown.
 
-import { exportAndShow } from "../export/actions";
+import { navigate } from "../app/nav";
 import { IconButton } from "../ui/IconButton";
 import type { IconName } from "../ui/icons";
 import { importPhotos } from "./actions";
+import { openLayersSheet } from "./layers/layersTool";
 import type { PreviewSources } from "./previewSources";
+import { exportWithSeamCheck } from "./seam/seamSafe";
+import { useEditor } from "./store";
+import { addTextAndEdit } from "./text/textTool";
 import { useView } from "./view";
 
 export interface ToolbarItem {
@@ -19,8 +22,6 @@ export interface ToolbarItem {
   run(sources: PreviewSources): void;
 }
 
-const comingSoon = () => undefined;
-
 export const TOOLBAR: readonly ToolbarItem[] = [
   {
     id: "photos",
@@ -30,10 +31,19 @@ export const TOOLBAR: readonly ToolbarItem[] = [
     // From the slide on screen, wrapping round to the first.
     run: (sources) => void importPhotos(sources, useView.getState().currentSlide),
   },
-  { id: "text", icon: "text", label: "Text", ready: false, run: comingSoon },
-  { id: "layers", icon: "layers", label: "Layers", ready: false, run: comingSoon },
-  { id: "preview", icon: "preview", label: "Preview", ready: false, run: comingSoon },
-  { id: "export", icon: "export", label: "Export", ready: true, tone: "accent", run: () => void exportAndShow() },
+  { id: "text", icon: "text", label: "Text", ready: true, run: () => addTextAndEdit() },
+  { id: "layers", icon: "layers", label: "Layers", ready: true, run: () => openLayersSheet() },
+  {
+    id: "preview",
+    icon: "preview",
+    label: "Preview",
+    ready: true,
+    run: () => {
+      const projectId = useEditor.getState().project?.id;
+      if (projectId) void navigate({ name: "preview", projectId });
+    },
+  },
+  { id: "export", icon: "export", label: "Export", ready: true, tone: "accent", run: () => void exportWithSeamCheck() },
 ];
 
 export interface ToolbarProps {

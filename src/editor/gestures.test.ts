@@ -2,18 +2,27 @@
 // clears, a drag moves only the selected layer (else it pans), a pinch on a
 // layer transforms it (else it zooms the view), the corner handle scales
 // about the centre, the knob rotates, and moves snap through the core (D5).
-// Needs `pnpm wasm` first.
+// Slice B: hidden and locked layers are never hit (B2), a double tap edits
+// text, Seam Safe badges win taps (B6), and a text resize bakes into its
+// font size (B4). Needs `pnpm wasm` first.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { initGeometrySync, layerLocalToWorld } from "../core/geometry";
-import type { Layer, Transform } from "../core/types";
+import type { Layer, LayerCuts, Project, Transform } from "../core/types";
 import {
   applyMatrix,
+  BADGE_OFFSET_PX,
+  BADGE_R_PX,
+  bakeTextScale,
+  DOUBLE_TAP_MS,
+  gestureLabel,
+  hitBadge,
   hitHandle,
   hitLayer,
+  isDoubleTap,
   KNOB_OFFSET_PX,
   MIN_LAYER_PX,
   moveLayer,
@@ -24,8 +33,11 @@ import {
   routePinch,
   routeTap,
   scaleLayer,
+  seamBadges,
   selectionHandles,
+  withTextScaleBaked,
 } from "./gestures";
+import { defaultTextLayer } from "./textOps";
 import { worldToScreen } from "./view";
 
 const t = (cx: number, cy: number, width: number, height: number, rotationDeg = 0): Transform => ({
@@ -45,7 +57,11 @@ const layer = (id: string, transform: Transform): Layer => ({
   opacity: 1,
   blend: "normal",
   mask: null,
+  locked: false,
+  hidden: false,
 });
+
+const text = (id: string, transform: Transform): Layer => ({ ...defaultTextLayer(0, 0, 1080), id, transform });
 
 beforeAll(() => {
   const wasmPath = fileURLToPath(new URL("../wasm/pkg/carousel_wasm_bg.wasm", import.meta.url));
@@ -61,10 +77,47 @@ describe("routing", () => {
     expect(routeDrag({ handle: "rotate", onSelected: true })).toBe("rotateLayer");
   });
 
+  const tapOn = { badge: null, handle: null, topHit: null, topHitIsText: false, selectedId: "a", doubleTap: false };
+
   it("a tap selects the topmost layer, clears on empty canvas, keeps it on a handle", () => {
-    expect(routeTap({ handle: null, topHit: "b", selectedId: "a" })).toBe("b");
-    expect(routeTap({ handle: null, topHit: null, selectedId: "a" })).toBeNull();
-    expect(routeTap({ handle: "rotate", topHit: null, selectedId: "a" })).toBe("a");
+    expect(routeTap({ ...tapOn, topHit: "b" })).toEqual({ kind: "select", id: "b" });
+    expect(routeTap(tapOn)).toEqual({ kind: "select", id: null });
+    expect(routeTap({ ...tapOn, handle: "rotate" })).toEqual({ kind: "select", id: "a" });
+  });
+
+  it("a tap on a Seam Safe badge fixes that layer, over handles and layers", () => {
+    expect(routeTap({ ...tapOn, badge: "t", handle: "scale", topHit: "b" })).toEqual({ kind: "fixSeam", id: "t" });
+    expect(routeTap({ ...tapOn, badge: "t", doubleTap: true, topHit: "t", topHitIsText: true })).toEqual({
+      kind: "fixSeam",
+      id: "t",
+    });
+  });
+
+  it("a double tap on a text edits it; on anything else it is a tap", () => {
+    expect(routeTap({ ...tapOn, doubleTap: true, topHit: "t", topHitIsText: true })).toEqual({
+      kind: "editText",
+      id: "t",
+    });
+    expect(routeTap({ ...tapOn, doubleTap: false, topHit: "t", topHitIsText: true })).toEqual({
+      kind: "select",
+      id: "t",
+    });
+    expect(routeTap({ ...tapOn, doubleTap: true, topHit: "p", topHitIsText: false })).toEqual({
+      kind: "select",
+      id: "p",
+    });
+    expect(routeTap({ ...tapOn, doubleTap: true, handle: "scale", topHit: "a", topHitIsText: true })).toEqual({
+      kind: "select",
+      id: "a",
+    });
+  });
+
+  it("a double tap is a second tap soon after and close to the first", () => {
+    const first = { time: 1000, at: [100, 100] as [number, number] };
+    expect(isDoubleTap(null, first)).toBe(false);
+    expect(isDoubleTap(first, { time: 1000 + DOUBLE_TAP_MS, at: [110, 95] })).toBe(true);
+    expect(isDoubleTap(first, { time: 1001 + DOUBLE_TAP_MS, at: [100, 100] })).toBe(false);
+    expect(isDoubleTap(first, { time: 1100, at: [140, 100] })).toBe(false);
   });
 
   it("a pinch transforms the layer under it (the selected one first), else zooms the view", () => {
@@ -76,11 +129,28 @@ describe("routing", () => {
 
   it("hit testing finds the topmost layer, rotated boxes included", () => {
     const layers = [layer("bottom", t(500, 500, 400, 400)), layer("top", t(500, 500, 100, 300, 90))];
-    expect(hitLayer(layers, 500, 500)).toBe("top");
+    expect(hitLayer(layers, 500, 500)?.id).toBe("top");
     // Rotated 90°: the 100×300 box is 300 wide, 100 tall.
-    expect(hitLayer(layers, 640, 500)).toBe("top");
-    expect(hitLayer(layers, 500, 640)).toBe("bottom");
+    expect(hitLayer(layers, 640, 500)?.id).toBe("top");
+    expect(hitLayer(layers, 500, 640)?.id).toBe("bottom");
     expect(hitLayer(layers, 900, 900)).toBeNull();
+  });
+
+  it("hidden and locked layers are never hit: taps and pinches pass through", () => {
+    const bottom = layer("bottom", t(500, 500, 400, 400));
+    const locked = { ...layer("locked", t(500, 500, 200, 200)), locked: true };
+    const hidden = { ...layer("hidden", t(500, 500, 100, 100)), hidden: true };
+    expect(hitLayer([bottom, locked, hidden], 500, 500)?.id).toBe("bottom");
+    // A locked background with nothing above it: a pinch zooms the view.
+    const bg = { ...layer("bg", t(500, 500, 2000, 2000)), locked: true };
+    const topHit = hitLayer([bg], 500, 500)?.id ?? null;
+    expect(topHit).toBeNull();
+    expect(routePinch({ selectedId: null, selectedHit: false, topHit })).toEqual({ kind: "zoomView" });
+    expect(hitLayer([{ ...bg, locked: false, hidden: true }], 500, 500)).toBeNull();
+  });
+
+  it("a text hit says it is text", () => {
+    expect(hitLayer([text("t", t(500, 500, 400, 120))], 500, 500)?.kind.type).toBe("text");
   });
 });
 
@@ -109,6 +179,124 @@ describe("selection handles", () => {
     expect(hitHandle(h, h.corners[2][0] + 5, h.corners[2][1] - 5)).toBe("scale");
     expect(hitHandle(h, h.rotate[0], h.rotate[1] - 10)).toBe("rotate");
     expect(hitHandle(h, h.centre[0], h.centre[1])).toBeNull();
+  });
+});
+
+describe("Seam Safe badges", () => {
+  // 4:5 × 3 at view scale 0.25, canvas origin at (20, 30) on a 900×400 box.
+  const view = { scale: 0.25, tx: 20, ty: 30 };
+  const box = { width: 900, height: 400 };
+  const issue = (layerId: string, fixable = true): LayerCuts => ({
+    layerId,
+    cuts: [{ kind: "seam", axis: "x", pos: 1080 }],
+    fix: fixable ? { dx: 104, dy: 0 } : null,
+  });
+
+  it("sit just up and right of the box's top-right corner, on screen", () => {
+    const layers = [text("t", t(1100, 400, 200, 100))];
+    const [b] = seamBadges([issue("t")], layers, view, box);
+    // Top-right of 1000..1200 × 350..450 is (1200, 350) → screen (320, 117.5).
+    expect(b).toEqual({ layerId: "t", at: [320 + BADGE_OFFSET_PX, 117.5 - BADGE_OFFSET_PX], fixable: true });
+    expect(seamBadges([issue("t", false)], layers, view, box)[0].fixable).toBe(false);
+  });
+
+  it("stay inside the canvas box, and are left out when the text is off screen or hidden", () => {
+    // Poking past the top of the canvas: pulled down into the box.
+    const [b] = seamBadges([issue("t")], [text("t", t(1100, -40, 200, 100))], view, box);
+    expect(b.at[1]).toBe(BADGE_R_PX);
+    // Slide 2 at x = 2700 is off this box (visible world x ≤ 3520), so is 4000.
+    expect(seamBadges([issue("far")], [text("far", t(4000, 400, 200, 100))], view, box)).toEqual([]);
+    const hidden = { ...text("h", t(1100, 400, 200, 100)), hidden: true };
+    expect(seamBadges([issue("h")], [hidden], view, box)).toEqual([]);
+    expect(seamBadges([issue("gone")], [], view, box)).toEqual([]);
+  });
+
+  it("a tap near a badge hits it, the nearest one first", () => {
+    const badges = [
+      { layerId: "a", at: [100, 100] as [number, number], fixable: true },
+      { layerId: "b", at: [130, 100] as [number, number], fixable: false },
+    ];
+    expect(hitBadge(badges, 105, 100)).toBe("a");
+    expect(hitBadge(badges, 120, 100)).toBe("b");
+    expect(hitBadge(badges, 100, 140)).toBeNull();
+  });
+});
+
+describe("gesture labels", () => {
+  it("name the layer kind", () => {
+    expect(gestureLabel("moveLayer", "text")).toBe("Move text");
+    expect(gestureLabel("scaleLayer", "text")).toBe("Resize text");
+    expect(gestureLabel("rotateLayer", "text")).toBe("Rotate text");
+    expect(gestureLabel("transformLayer", "image")).toBe("Transform photo");
+    expect(gestureLabel("moveLayer", "shape")).toBe("Move shape");
+  });
+});
+
+describe("text scale bake", () => {
+  const styled = (): Layer => {
+    const l = text("t", t(500, 400, 300, 120, 10));
+    if (l.kind.type !== "text") throw new Error("not text");
+    return {
+      ...l,
+      kind: {
+        ...l.kind,
+        fontSize: 80,
+        outline: { width: 4, color: { r: 0, g: 0, b: 0, a: 255 } },
+        shadow: { dx: 3, dy: -6, color: { r: 0, g: 0, b: 0, a: 255 } },
+      },
+    };
+  };
+
+  it("scales font size and effects with the box; the box stays as the gesture left it", () => {
+    const l0 = styled();
+    // Corner handle to 1.5×: the gesture scaled only the box.
+    const t1 = scaleLayer(l0.transform, [0, 0], [100, 0], [150, 0], 1);
+    const baked = bakeTextScale({ ...l0, transform: t1 }, l0.transform);
+    expect(baked.transform).toEqual(t1);
+    expect(baked.transform.width).toBeCloseTo(450, 9);
+    expect(baked.kind).toMatchObject({
+      type: "text",
+      fontSize: 120,
+      outline: { width: 6 },
+      shadow: { dx: 4.5, dy: -9 },
+    });
+    // Box ÷ font size is what the core wraps by: unchanged, so no re-wrap.
+    if (baked.kind.type !== "text" || l0.kind.type !== "text") throw new Error("not text");
+    expect(baked.transform.width / baked.kind.fontSize).toBeCloseTo(l0.transform.width / l0.kind.fontSize, 12);
+    // A pinch: same bake, by the box's final scale.
+    const t2 = pinchLayer(l0.transform, [500, 400], [520, 400], 0.5, 30, 1);
+    const pinched = bakeTextScale({ ...l0, transform: t2 }, l0.transform);
+    expect(pinched.kind).toMatchObject({ fontSize: 40 });
+  });
+
+  it("leaves non-text and unscaled layers alone", () => {
+    const l0 = styled();
+    const turned = { ...l0, transform: rotateLayer(l0.transform, [0, 0], [0, -1], [1, 0]) };
+    expect(bakeTextScale(turned, l0.transform)).toBe(turned);
+    const shape = layer("s", t(0, 0, 100, 100));
+    const grown = { ...shape, transform: t(0, 0, 200, 200) };
+    expect(bakeTextScale(grown, shape.transform)).toBe(grown);
+    const moved = { ...l0, transform: { ...l0.transform, cx: 900 } };
+    expect(bakeTextScale(moved, l0.transform)).toBe(moved);
+  });
+
+  it("applies to one layer of the project and keeps the project when nothing changes", () => {
+    const l0 = styled();
+    const p: Project = {
+      schemaVersion: 2,
+      id: "p",
+      name: "p",
+      aspect: "portrait4x5",
+      slideCount: 3,
+      background: { r: 255, g: 255, b: 255, a: 255 },
+      layers: [layer("s", t(0, 0, 100, 100)), { ...l0, transform: { ...l0.transform, width: 600, height: 240 } }],
+    };
+    const q = withTextScaleBaked(p, "t", l0.transform);
+    expect(q.layers[0]).toBe(p.layers[0]);
+    expect(q.layers[1].kind).toMatchObject({ fontSize: 160 });
+    expect(withTextScaleBaked(p, "s", t(0, 0, 50, 50))).toBe(p);
+    expect(withTextScaleBaked(p, "missing", l0.transform)).toBe(p);
+    expect(withTextScaleBaked(q, "t", q.layers[1].transform)).toBe(q);
   });
 });
 

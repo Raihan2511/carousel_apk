@@ -140,6 +140,35 @@ pub fn snap_rotation_deg(deg: f64, threshold: f64) -> f64 {
     geometry::snap_rotation_deg(deg, threshold)
 }
 
+/// Seam Safe check of one box as JSON `CutCheck` `{cuts: [{kind, axis, pos}], fix}`;
+/// `pad` (world px) is how far inside its slide the fix keeps the box.
+#[wasm_bindgen]
+pub fn cut_check(
+    aspect: &str,
+    slide_count: u32,
+    transform_json: &str,
+    pad: f64,
+) -> Result<String, JsError> {
+    let aspect = parse_aspect(aspect).map_err(js)?;
+    let t: Transform = parse("transform", transform_json).map_err(js)?;
+    to_json(&geometry::cut_check(aspect, slide_count, &t, pad)).map_err(js)
+}
+
+/// Visible text layers on a cut, bottom first, as JSON `LayerCuts[]`
+/// `[{layerId, cuts, fix}]`.
+#[wasm_bindgen]
+pub fn text_cut_issues(project_json: &str) -> Result<String, JsError> {
+    let p: Project = parse("project", project_json).map_err(js)?;
+    to_json(&geometry::text_cut_issues(&p)).map_err(js)
+}
+
+/// The slide-local rectangle the profile grid shows, as JSON `{x, y, w, h}`.
+#[wasm_bindgen]
+pub fn profile_grid_crop(aspect: &str) -> Result<String, JsError> {
+    let aspect = parse_aspect(aspect).map_err(js)?;
+    to_json(&geometry::profile_grid_crop(aspect)).map_err(js)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +242,40 @@ mod tests {
         assert_eq!(json, edge);
         assert_eq!(snap_rotation_deg(88.0, 4.0), 90.0);
         assert_eq!(snap_rotation_deg(80.0, 4.0), 80.0);
+    }
+
+    #[test]
+    fn seam_safe_round_trips_in_the_ts_json_shape() {
+        // 1000..1200 across seam 1080; its centre is on slide 1.
+        let t = r#"{"cx":1100,"cy":400,"width":200,"height":100,"rotationDeg":0,"flipX":false,"flipY":false}"#;
+        assert_eq!(
+            cut_check("portrait4x5", 3, t, 24.0).unwrap(),
+            r#"{"cuts":[{"kind":"seam","axis":"x","pos":1080.0}],"fix":{"dx":104.0,"dy":0.0}}"#
+        );
+        // Too wide for a slide: cut, no fix.
+        let wide = r#"{"cx":1100,"cy":400,"width":1100,"height":100,"rotationDeg":0,"flipX":false,"flipY":false}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&cut_check("portrait4x5", 3, wide, 24.0).unwrap()).unwrap();
+        assert_eq!(v["fix"], serde_json::Value::Null);
+
+        // The sample's text is 1400 wide across both seams: cut, no fix.
+        let issues: serde_json::Value =
+            serde_json::from_str(&text_cut_issues(SAMPLE).unwrap()).unwrap();
+        assert_eq!(
+            issues,
+            serde_json::json!([{
+                "layerId": "txt-1",
+                "cuts": [
+                    {"kind": "seam", "axis": "x", "pos": 1080.0},
+                    {"kind": "seam", "axis": "x", "pos": 2160.0},
+                ],
+                "fix": null,
+            }])
+        );
+
+        assert_eq!(
+            profile_grid_crop("square").unwrap(),
+            r#"{"x":135.0,"y":0.0,"w":810.0,"h":1080.0}"#
+        );
     }
 }

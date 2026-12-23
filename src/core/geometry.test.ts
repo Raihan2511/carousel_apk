@@ -7,13 +7,16 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
+  cutCheck,
   imageToWorld,
   initGeometrySync,
   layerLocalToWorld,
   layersOnSlide,
   maskPath,
+  profileGridCrop,
   snapMove,
   snapRotation,
+  textCutIssues,
   worldSize,
   worldToLocal,
   worldToSlide,
@@ -105,5 +108,39 @@ describe("geometry via wasm", () => {
     expect(snapRotation(80, 4)).toBe(80);
     expect(snapRotation(358, 4)).toBe(360);
     expect(Object.is(snapRotation(-2, 4), 0)).toBe(true);
+  });
+
+  it("seam checks come back in the core's CutCheck shape", () => {
+    // 4:5 × 3. Across seam 1080, centre on slide 1: moved to 1080 + 24.
+    expect(cutCheck("portrait4x5", 3, t(1100, 400, 200, 100), 24)).toEqual({
+      cuts: [{ kind: "seam", axis: "x", pos: 1080 }],
+      fix: { dx: 104, dy: 0 },
+    });
+    // Poking 10 px past the left edge.
+    expect(cutCheck("portrait4x5", 3, t(90, 400, 200, 100), 24)).toEqual({
+      cuts: [{ kind: "canvasEdge", axis: "x", pos: 0 }],
+      fix: { dx: 34, dy: 0 },
+    });
+    // Wider than a slide less the pad: cut, no fix. Wholly off canvas: nothing.
+    expect(cutCheck("portrait4x5", 3, t(1100, 400, 1100, 100), 24).fix).toBeNull();
+    expect(cutCheck("portrait4x5", 3, t(-500, 400, 200, 100), 24)).toEqual({ cuts: [], fix: null });
+  });
+
+  it("text cut issues list the sample's text across both seams", () => {
+    expect(textCutIssues(sample as Project)).toEqual([
+      {
+        layerId: "txt-1",
+        cuts: [
+          { kind: "seam", axis: "x", pos: 1080 },
+          { kind: "seam", axis: "x", pos: 2160 },
+        ],
+        fix: null,
+      },
+    ]);
+  });
+
+  it("the profile grid crop is a centred 3:4", () => {
+    expect(profileGridCrop("portrait3x4")).toEqual({ x: 0, y: 0, w: 1080, h: 1440 });
+    expect(profileGridCrop("portrait4x5")).toEqual({ x: 33.75, y: 0, w: 1012.5, h: 1350 });
   });
 });

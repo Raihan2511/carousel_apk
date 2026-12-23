@@ -1,0 +1,10 @@
+/* The Seam Safe export gate. Colours come from src/ui/theme.css. */
+
+.seam-sheet-text {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.seam-sheet .sheet-actions {
+  flex-wrap: wrap;
+}

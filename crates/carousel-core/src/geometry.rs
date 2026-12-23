@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Aspect, CropRect, Layer, Mask, Project, Transform};
+use crate::model::{Aspect, CropRect, Layer, LayerKind, Mask, Project, Transform};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Affine {
@@ -311,6 +311,167 @@ pub fn snap_rotation_deg(deg: f64, threshold_deg: f64) -> f64 {
     if (deg - target).abs() <= threshold_deg { target } else { deg }
 }
 
+// ---- Seam Safe (Slice B, B6) ---------------------------------------------------
+
+/// The fix keeps a box this far (world px) inside its slide.
+pub const SEAM_SAFE_PAD: f64 = 24.0;
+/// A box must cross a line by more than this (world px) to be cut by it, so a
+/// box snapped flush to a seam is not.
+pub const CUT_EPS: f64 = 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutKind {
+    /// Between two slides: Instagram shows the halves on different swipes.
+    Seam,
+    /// The edge of the canvas: whatever is past it is not exported.
+    CanvasEdge,
+}
+
+/// A line a box crosses. `X` = the vertical line `x = pos`, `Y` = the
+/// horizontal line `y = pos` (world px), as for snap guides.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cut {
+    pub kind: CutKind,
+    pub axis: SnapAxis,
+    pub pos: f64,
+}
+
+/// Add `(dx, dy)` to the layer's centre (world px).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Nudge {
+    pub dx: f64,
+    pub dy: f64,
+}
+
+/// What a box crosses, and the smallest move that clears it. `fix` is `None`
+/// when nothing is cut, or when the box does not fit inside a slide with
+/// `pad` to spare (wider or taller than the slide less `2·pad`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CutCheck {
+    pub cuts: Vec<Cut>,
+    pub fix: Option<Nudge>,
+}
+
+/// `cut_check` of one layer, by id.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerCuts {
+    pub layer_id: String,
+    pub cuts: Vec<Cut>,
+    pub fix: Option<Nudge>,
+}
+
+/// The cuts of a layer's axis-aligned (rotated) bounds `b`:
+/// - a seam `s = i·w` (0 < i < N) when `b.x < s − EPS` and `b.x + b.w > s + EPS`;
+/// - a canvas edge when a side of `b` pokes past the world by more than EPS.
+///
+/// A box wholly off the canvas (overlapping it by EPS or less) is not cut:
+/// it is simply not exported. Order: x cuts by position, then y cuts.
+///
+/// The fix moves the box into slide `k` (the slide under the box's centre,
+/// clamped to the canvas; a centre exactly on a seam picks the right-hand
+/// slide), i.e. into `[k·w + pad, (k+1)·w − pad] × [pad, H − pad]`, by the
+/// smallest shift on each axis. A negative or NaN `pad` counts as 0.
+pub fn cut_check(aspect: Aspect, slide_count: u32, t: &Transform, pad: f64) -> CutCheck {
+    let (w, h) = aspect.slide_size();
+    let (w, h) = (w as f64, h as f64);
+    let world_w = slide_count as f64 * w;
+    let b = layer_world_bounds(t);
+    let (x0, x1, y0, y1) = (b.x, b.x + b.w, b.y, b.y + b.h);
+
+    let off_canvas = x1 <= CUT_EPS || x0 >= world_w - CUT_EPS || y1 <= CUT_EPS || y0 >= h - CUT_EPS;
+    if off_canvas {
+        return CutCheck { cuts: Vec::new(), fix: None };
+    }
+
+    let mut cuts = Vec::new();
+    let edge = |axis, pos| Cut { kind: CutKind::CanvasEdge, axis, pos };
+    if x0 < -CUT_EPS {
+        cuts.push(edge(SnapAxis::X, 0.0));
+    }
+    for i in 1..slide_count {
+        let s = i as f64 * w;
+        if x0 < s - CUT_EPS && x1 > s + CUT_EPS {
+            cuts.push(Cut { kind: CutKind::Seam, axis: SnapAxis::X, pos: s });
+        }
+    }
+    if x1 > world_w + CUT_EPS {
+        cuts.push(edge(SnapAxis::X, world_w));
+    }
+    if y0 < -CUT_EPS {
+        cuts.push(edge(SnapAxis::Y, 0.0));
+    }
+    if y1 > h + CUT_EPS {
+        cuts.push(edge(SnapAxis::Y, h));
+    }
+    if cuts.is_empty() {
+        return CutCheck { cuts, fix: None };
+    }
+
+    let pad = pad.max(0.0);
+    let last = slide_count.max(1) - 1;
+    // `as u32` saturates: a centre left of the canvas lands on slide 0.
+    let k = (((x0 + x1) / 2.0 / w).floor().max(0.0) as u32).min(last) as f64;
+    let fix = match (shift_into(x0, x1, k * w + pad, (k + 1.0) * w - pad), shift_into(y0, y1, pad, h - pad)) {
+        (Some(dx), Some(dy)) => Some(Nudge { dx, dy }),
+        _ => None,
+    };
+    CutCheck { cuts, fix }
+}
+
+/// Smallest shift that puts `[a, b]` inside `[lo, hi]`; `None` if it is longer.
+fn shift_into(a: f64, b: f64, lo: f64, hi: f64) -> Option<f64> {
+    if b - a > hi - lo {
+        None
+    } else if a < lo {
+        Some(lo - a)
+    } else if b > hi {
+        Some(hi - b)
+    } else {
+        Some(0.0)
+    }
+}
+
+/// Visible text layers (hidden ones and empty text draw nothing) whose box is
+/// cut by a seam or the canvas edge, bottom first, with `SEAM_SAFE_PAD` fixes.
+/// `locked` is ignored, like everywhere in the core. Box-based (B6): the core
+/// shrinks a text box to its text, so the box stands in for the ink.
+pub fn text_cut_issues(project: &Project) -> Vec<LayerCuts> {
+    project
+        .layers
+        .iter()
+        .filter(|l| !l.hidden && matches!(&l.kind, LayerKind::Text { text, .. } if !text.trim().is_empty()))
+        .filter_map(|l| {
+            let c = cut_check(project.aspect, project.slide_count, &l.transform, SEAM_SAFE_PAD);
+            (!c.cuts.is_empty()).then(|| LayerCuts { layer_id: l.id.clone(), cuts: c.cuts, fix: c.fix })
+        })
+        .collect()
+}
+
+/// Instagram's profile grid shows a centred crop of a post's first slide at
+/// this width : height (unconfirmed, plan risk 8: one constant).
+pub const PROFILE_GRID_ASPECT: (f64, f64) = (3.0, 4.0);
+
+/// The part of a slide the profile grid shows, in slide-local pixels: the
+/// largest centred rectangle of `PROFILE_GRID_ASPECT` inside the slide.
+pub fn profile_grid_crop(aspect: Aspect) -> Rect {
+    let (w, h) = aspect.slide_size();
+    let (w, h) = (w as f64, h as f64);
+    let (gw, gh) = PROFILE_GRID_ASPECT;
+    if w * gh > h * gw {
+        // Wider than the grid cell: full height, sides cropped.
+        let cw = h * gw / gh;
+        Rect { x: (w - cw) / 2.0, y: 0.0, w: cw, h }
+    } else {
+        let ch = w * gh / gw;
+        Rect { x: 0.0, y: (h - ch) / 2.0, w, h: ch }
+    }
+}
+
 /// Bezier constant for a quarter circle.
 const KAPPA: f64 = 0.552_284_749_830_793_4;
 
@@ -557,6 +718,230 @@ mod tests {
         let r = snap_move(Aspect::Portrait3x4, 2, &t(2058.0, 400.0, 200.0, 100.0, 0.0), 8.0);
         assert_eq!(r.dx, 2.0);
         assert_eq!(r.guides, vec![guide(SnapAxis::X, 2160.0, SnapKind::CanvasEdge)]);
+    }
+
+    // Seam Safe. 4:5 × 3 again: seams 1080, 2160; canvas 0..3240 × 0..1350.
+
+    fn seam(pos: f64) -> Cut {
+        Cut { kind: CutKind::Seam, axis: SnapAxis::X, pos }
+    }
+
+    fn edge(axis: SnapAxis, pos: f64) -> Cut {
+        Cut { kind: CutKind::CanvasEdge, axis, pos }
+    }
+
+    fn nudged(tr: Transform, n: Nudge) -> Transform {
+        Transform { cx: tr.cx + n.dx, cy: tr.cy + n.dy, ..tr }
+    }
+
+    #[test]
+    fn a_box_across_a_seam_is_cut_and_moves_into_the_slide_under_its_centre() {
+        // 1000..1200: centre 1100 is on slide 1, so it moves right to 1080 + 24.
+        let tr = t(1100.0, 400.0, 200.0, 100.0, 0.0);
+        let c = cut_check(P45, 3, &tr, SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![seam(1080.0)], fix: Some(Nudge { dx: 104.0, dy: 0.0 }) });
+        // 990..1190: centre 1090 is still on slide 1.
+        let c = cut_check(P45, 3, &t(1090.0, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.fix, Some(Nudge { dx: 114.0, dy: 0.0 }));
+        // 960..1160: centre 1060 is on slide 0, so it moves left to end at 1080 − 24.
+        let c = cut_check(P45, 3, &t(1060.0, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.fix, Some(Nudge { dx: -104.0, dy: 0.0 }));
+        // Centre exactly on the seam: the right-hand slide.
+        let c = cut_check(P45, 3, &t(1080.0, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.fix, Some(Nudge { dx: 124.0, dy: 0.0 }));
+    }
+
+    #[test]
+    fn a_seam_is_cut_only_past_the_epsilon() {
+        // Flush against the seam (as snapping leaves it): not cut.
+        assert!(cut_check(P45, 3, &t(980.0, 400.0, 200.0, 100.0, 0.0), 24.0).cuts.is_empty());
+        assert!(cut_check(P45, 3, &t(1180.0, 400.0, 200.0, 100.0, 0.0), 24.0).cuts.is_empty());
+        // Over it by exactly EPS: still not cut. By a little more: cut.
+        assert!(cut_check(P45, 3, &t(980.0 + CUT_EPS, 400.0, 200.0, 100.0, 0.0), 24.0).cuts.is_empty());
+        assert_eq!(cut_check(P45, 3, &t(980.6, 400.0, 200.0, 100.0, 0.0), 24.0).cuts, vec![seam(1080.0)]);
+    }
+
+    #[test]
+    fn poking_past_a_canvas_edge_is_cut_on_that_side() {
+        let c = cut_check(P45, 3, &t(90.0, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![edge(SnapAxis::X, 0.0)], fix: Some(Nudge { dx: 34.0, dy: 0.0 }) });
+        let c = cut_check(P45, 3, &t(3200.0, 1340.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.cuts, vec![edge(SnapAxis::X, 3240.0), edge(SnapAxis::Y, 1350.0)]);
+        assert_eq!(c.fix, Some(Nudge { dx: -84.0, dy: -64.0 }));
+        let c = cut_check(P45, 3, &t(500.0, 30.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![edge(SnapAxis::Y, 0.0)], fix: Some(Nudge { dx: 0.0, dy: 44.0 }) });
+        // Flush with the edge is fine.
+        assert!(cut_check(P45, 3, &t(100.0, 50.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD).cuts.is_empty());
+    }
+
+    #[test]
+    fn a_box_too_big_for_a_slide_is_cut_but_has_no_fix() {
+        // 1040 wide > 1080 − 2·24: across seam 1080, nowhere to go.
+        let c = cut_check(P45, 3, &t(1100.0, 400.0, 1040.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![seam(1080.0)], fix: None });
+        // Exactly 1080 − 48 wide still fits.
+        let c = cut_check(P45, 3, &t(1100.0, 400.0, 1032.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert!(c.fix.is_some());
+        // Too tall (1350 − 48 < 1320), poking past the top: no fix either.
+        let c = cut_check(P45, 3, &t(500.0, 650.0, 200.0, 1320.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![edge(SnapAxis::Y, 0.0)], fix: None });
+        // Spanning every seam and both edges.
+        let c = cut_check(P45, 3, &t(1620.0, 675.0, 3400.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.cuts, vec![edge(SnapAxis::X, 0.0), seam(1080.0), seam(2160.0), edge(SnapAxis::X, 3240.0)]);
+        assert_eq!(c.fix, None);
+    }
+
+    #[test]
+    fn a_box_wholly_off_the_canvas_is_not_cut() {
+        for tr in [
+            t(-200.0, 400.0, 200.0, 100.0, 0.0),
+            t(-100.0, 400.0, 200.0, 100.0, 0.0), // touching the left edge from outside
+            t(3400.0, 400.0, 200.0, 100.0, 0.0),
+            t(500.0, -60.0, 200.0, 100.0, 0.0),
+            t(500.0, 1500.0, 200.0, 100.0, 0.0),
+            // Across a seam's line, but above the canvas.
+            t(1080.0, -100.0, 200.0, 100.0, 0.0),
+        ] {
+            assert_eq!(cut_check(P45, 3, &tr, SEAM_SAFE_PAD), CutCheck { cuts: vec![], fix: None }, "{tr:?}");
+        }
+        // Overlapping by 0.4 px (≤ EPS) counts as off.
+        assert!(cut_check(P45, 3, &t(-99.6, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD).cuts.is_empty());
+        // By 1 px: on the canvas, poking past the left edge, moved fully in.
+        let c = cut_check(P45, 3, &t(-99.0, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![edge(SnapAxis::X, 0.0)], fix: Some(Nudge { dx: 223.0, dy: 0.0 }) });
+    }
+
+    #[test]
+    fn a_box_clear_of_every_cut_needs_no_fix() {
+        // Within the pad of a seam is fine: the pad only applies to fixes.
+        let c = cut_check(P45, 3, &t(970.0, 400.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c, CutCheck { cuts: vec![], fix: None });
+    }
+
+    #[test]
+    fn rotated_boxes_are_checked_by_their_axis_aligned_bounds() {
+        // 200² at 45°: half-width 100·√2 ≈ 141, so a centre 120 left of the seam crosses it.
+        let c = cut_check(P45, 3, &t(960.0, 400.0, 200.0, 200.0, 45.0), SEAM_SAFE_PAD);
+        assert_eq!(c.cuts, vec![seam(1080.0)]);
+        assert!(cut_check(P45, 3, &t(960.0, 400.0, 200.0, 200.0, 0.0), SEAM_SAFE_PAD).cuts.is_empty());
+    }
+
+    #[test]
+    fn cuts_follow_the_aspect_and_slide_count() {
+        // 3:4 is 1440 tall: a bottom at 1400 is fine (4:5's 1350 would cut it).
+        let tr = t(500.0, 1350.0, 200.0, 100.0, 0.0);
+        assert!(cut_check(Aspect::Portrait3x4, 2, &tr, SEAM_SAFE_PAD).cuts.is_empty());
+        assert_eq!(cut_check(P45, 2, &tr, SEAM_SAFE_PAD).cuts, vec![edge(SnapAxis::Y, 1350.0)]);
+        // Two slides: 2160 is the right canvas edge, not a seam; one seam only.
+        let c = cut_check(Aspect::Portrait3x4, 2, &t(2160.0, 720.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.cuts, vec![edge(SnapAxis::X, 2160.0)]);
+        assert_eq!(c.fix, Some(Nudge { dx: -124.0, dy: 0.0 }));
+        let c = cut_check(Aspect::Portrait3x4, 2, &t(1080.0, 1430.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.cuts, vec![seam(1080.0), edge(SnapAxis::Y, 1440.0)]);
+        assert_eq!(c.fix, Some(Nudge { dx: 124.0, dy: -64.0 }));
+        // A centre right of the canvas still targets the last slide.
+        let c = cut_check(Aspect::Portrait3x4, 2, &t(2240.0, 720.0, 200.0, 100.0, 0.0), SEAM_SAFE_PAD);
+        assert_eq!(c.fix, Some(Nudge { dx: -204.0, dy: 0.0 }));
+    }
+
+    #[test]
+    fn the_pad_is_honoured_and_never_negative() {
+        let tr = t(1100.0, 400.0, 200.0, 100.0, 0.0);
+        assert_eq!(cut_check(P45, 3, &tr, 0.0).fix, Some(Nudge { dx: 80.0, dy: 0.0 }));
+        assert_eq!(cut_check(P45, 3, &tr, -10.0).fix, Some(Nudge { dx: 80.0, dy: 0.0 }));
+        assert_eq!(cut_check(P45, 3, &tr, f64::NAN).fix, Some(Nudge { dx: 80.0, dy: 0.0 }));
+        assert_eq!(cut_check(P45, 3, &tr, 50.0).fix, Some(Nudge { dx: 130.0, dy: 0.0 }));
+    }
+
+    #[test]
+    fn a_fixed_box_has_no_cuts() {
+        // Property over a grid of sizes, positions, rotations, aspects and pads.
+        let mut checked = 0;
+        for aspect in [Aspect::Portrait4x5, Aspect::Square, Aspect::Portrait3x4] {
+            for n in [2, 3, 7] {
+                let (w, h) = aspect.slide_size();
+                let world_w = (w * n) as f64;
+                for size in [(40.0, 30.0), (300.0, 120.0), (900.0, 400.0), (1031.0, 60.0)] {
+                    for rot in [0.0, 17.0, 90.0, 180.0, -33.0] {
+                        for pad in [0.0, SEAM_SAFE_PAD, 100.0] {
+                            let mut x = -size.0;
+                            while x <= world_w + size.0 {
+                                for y in [-40.0, 0.0, h as f64 / 2.0, h as f64 + 20.0] {
+                                    let tr = t(x, y, size.0, size.1, rot);
+                                    let c = cut_check(aspect, n, &tr, pad);
+                                    if let Some(fix) = c.fix {
+                                        assert!(!c.cuts.is_empty());
+                                        let after = cut_check(aspect, n, &nudged(tr, fix), pad);
+                                        assert!(after.cuts.is_empty(), "{aspect:?} ×{n} {tr:?} pad {pad}: {after:?}");
+                                        checked += 1;
+                                    }
+                                }
+                                x += 37.0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 1000, "only {checked} fixes exercised");
+    }
+
+    fn text_layer(id: &str, tr: Transform, text: &str) -> Layer {
+        Layer {
+            id: id.into(),
+            kind: LayerKind::Text {
+                text: text.into(),
+                font: "Inter".into(),
+                font_size: 96.0,
+                line_height: 1.2,
+                color: crate::model::Rgba8::BLACK,
+                align: crate::model::TextAlign::Center,
+                weight: 400,
+                outline: None,
+                shadow: None,
+            },
+            transform: tr,
+            opacity: 1.0,
+            blend: crate::model::BlendMode::Normal,
+            mask: None,
+            locked: false,
+            hidden: false,
+        }
+    }
+
+    #[test]
+    fn text_cut_issues_lists_visible_text_on_a_cut_bottom_first() {
+        let mut p = Project::new("p", P45, 3);
+        let across = t(1100.0, 400.0, 200.0, 100.0, 0.0);
+        p.layers.push(text_layer("b", t(2160.0, 400.0, 200.0, 100.0, 0.0), "second"));
+        p.layers.push(text_layer("clear", t(500.0, 400.0, 200.0, 100.0, 0.0), "fine"));
+        p.layers.push(text_layer("hidden", across, "hidden"));
+        p.layers[2].hidden = true;
+        p.layers.push(text_layer("empty", across, " \n"));
+        let mut shape = text_layer("shape", across, "");
+        shape.kind = LayerKind::Shape { shape: crate::model::ShapeKind::Rect, fill: crate::model::Rgba8::BLACK };
+        p.layers.push(shape);
+        p.layers.push(text_layer("locked", across, "still exported"));
+        p.layers[5].locked = true;
+        p.layers.push(text_layer("wide", t(1100.0, 400.0, 1100.0, 100.0, 0.0), "too wide"));
+        p.layers.push(text_layer("off", t(-500.0, 400.0, 200.0, 100.0, 0.0), "off canvas"));
+
+        let issues = text_cut_issues(&p);
+        let ids: Vec<_> = issues.iter().map(|i| i.layer_id.as_str()).collect();
+        assert_eq!(ids, vec!["b", "locked", "wide"]);
+        assert_eq!(issues[0].cuts, vec![seam(2160.0)]);
+        assert_eq!(issues[0].fix, Some(Nudge { dx: 124.0, dy: 0.0 }));
+        assert_eq!(issues[1].fix, Some(Nudge { dx: 104.0, dy: 0.0 }));
+        assert_eq!(issues[2].cuts, vec![seam(1080.0)]);
+        assert_eq!(issues[2].fix, None);
+        assert!(text_cut_issues(&Project::new("e", P45, 3)).is_empty());
+    }
+
+    #[test]
+    fn profile_grid_crop_is_a_centred_three_by_four() {
+        assert_eq!(profile_grid_crop(Aspect::Portrait3x4), Rect { x: 0.0, y: 0.0, w: 1080.0, h: 1440.0 });
+        assert_eq!(profile_grid_crop(Aspect::Portrait4x5), Rect { x: 33.75, y: 0.0, w: 1012.5, h: 1350.0 });
+        assert_eq!(profile_grid_crop(Aspect::Square), Rect { x: 135.0, y: 0.0, w: 810.0, h: 1080.0 });
     }
 
     #[test]

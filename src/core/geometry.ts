@@ -6,7 +6,19 @@
 
 import init, * as wasm from "../wasm/pkg/carousel_wasm.js";
 
-import type { Aspect, CropRect, Mask, Matrix, PathCmd, Project, Rect, SnapResult, Transform } from "./types";
+import type {
+  Aspect,
+  CropRect,
+  CutCheck,
+  LayerCuts,
+  Mask,
+  Matrix,
+  PathCmd,
+  Project,
+  Rect,
+  SnapResult,
+  Transform,
+} from "./types";
 
 let ready: Promise<void> | null = null;
 
@@ -73,3 +85,18 @@ export const snapMove = (aspect: Aspect, slideCount: number, t: Transform, thres
 
 /** `deg` snapped to the nearest k·90° within `thresholdDeg`, else unchanged. */
 export const snapRotation = (deg: number, thresholdDeg: number): number => wasm.snap_rotation_deg(deg, thresholdDeg);
+
+/**
+ * Seam Safe (B6): the seams and canvas edges the layer's box crosses, and the
+ * smallest move (add to the centre) that keeps it `pad` world px inside the
+ * slide under its centre; `fix` is null when it does not fit.
+ */
+export const cutCheck = (aspect: Aspect, slideCount: number, t: Transform, pad: number): CutCheck =>
+  JSON.parse(wasm.cut_check(aspect, slideCount, JSON.stringify(t), pad)) as CutCheck;
+
+/** Visible text layers whose box is on a cut, bottom first, with the core's padded fixes. */
+export const textCutIssues = (project: Project): LayerCuts[] =>
+  JSON.parse(wasm.text_cut_issues(JSON.stringify(project))) as LayerCuts[];
+
+/** The slide-local rectangle Instagram's profile grid shows (a centred 3:4 crop). */
+export const profileGridCrop = (aspect: Aspect): Rect => JSON.parse(wasm.profile_grid_crop(aspect)) as Rect;

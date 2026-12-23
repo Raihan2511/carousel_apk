@@ -73,6 +73,12 @@ export function restackLayer(p: Project, id: string, dir: RestackDirection): Pro
   return { ...p, layers };
 }
 
+/** The slide layer `l`'s centre is on (clamped to the project's slides). */
+export function layerSlide(p: Project, l: Layer): number {
+  const [sw] = slideSize(p);
+  return Math.max(0, Math.min(p.slideCount - 1, Math.floor(l.transform.cx / sw)));
+}
+
 /**
  * One new layer per photo, on top of the stack: photo k goes on slide
  * `startSlide + k` (wrapping round to slide 0), as large as fits inside the

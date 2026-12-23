@@ -58,6 +58,7 @@ const PATHS = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  warning: <path d="M12 3 2 20h20L12 3zM12 10v4M12 17.5v.01" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

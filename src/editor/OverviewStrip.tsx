@@ -8,13 +8,19 @@
 // the project or a bitmap changes; a pan only repaints the frame over it.
 // While a gesture edits the project every frame, the panorama follows at most
 // every PANORAMA_GESTURE_MS, and once more when the gesture ends.
+//
+// At its end, "+" adds a slide after the last one and goes to it; "−" removes
+// the last slide. Each is one undo step. Layers the removed slide held stay
+// in the project, past the end of the canvas, and the banner says so.
 
 import { useGesture } from "@use-gesture/react";
 import { useEffect, useMemo, useRef } from "react";
 
-import type { Project } from "../core/types";
+import { MAX_SLIDES, MIN_SLIDES, type Project } from "../core/types";
+import { IconButton } from "../ui/IconButton";
 import { useElementSize } from "./Canvas";
 import { drawBackground, drawLayer, type DrawSources } from "./draw";
+import { layersLeftOff, leftOffMessage, resizeSlides } from "./layerOps";
 import type { PreviewSources } from "./previewSources";
 import { useEditor } from "./store";
 import { PANORAMA_GESTURE_MS, repaintDelay } from "./throttle";
@@ -85,6 +91,35 @@ function paintFrame(ctx: CanvasRenderingContext2D, dpr: number, pano: HTMLCanvas
   ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
 }
 
+/** "+": one more slide at the end ("Add slide"), and the canvas goes to it. */
+function addSlide() {
+  const ed = useEditor.getState();
+  const before = ed.project;
+  if (!before || before.slideCount >= MAX_SLIDES) return;
+  ed.applyEdit("Add slide", (p) => resizeSlides(p, p.slideCount + 1));
+  const after = useEditor.getState().project;
+  // Nothing landed (yet): a gesture defers the edit.
+  if (!after || after === before) return;
+  const vs = useView.getState();
+  if (vs.box && vs.aspect && vs.projectId === after.id) {
+    // The canvas reports the new count after its next render; the view needs it now to reach the slide.
+    vs.setFrame(vs.box, vs.aspect, after.slideCount, after.id);
+    vs.goToSlide(after.slideCount - 1);
+  }
+}
+
+/** "−": the last slide goes ("Remove slide"); its layers stay, and the banner says so. */
+function removeLastSlide() {
+  const ed = useEditor.getState();
+  const before = ed.project;
+  if (!before || before.slideCount <= MIN_SLIDES) return;
+  ed.applyEdit("Remove slide", (p) => resizeSlides(p, p.slideCount - 1));
+  const after = useEditor.getState().project;
+  if (!after || after === before) return;
+  const words = leftOffMessage(layersLeftOff(before, after).length);
+  if (words) ed.patch({ banner: words });
+}
+
 export function OverviewStrip({ sources }: { sources: PreviewSources }) {
   const project = useEditor((s) => s.project);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -142,7 +177,9 @@ export function OverviewStrip({ sources }: { sources: PreviewSources }) {
       if (panoDirty.current) {
         panoDirty.current = false;
         panoAt.current = performance.now();
-        const pctx = pc.getContext("2d");
+        // CPU-drawn on purpose: with a canvas-wide background the GPU-drawn one lost whole blocks of the
+        // panorama on the Android emulator (WebView 145). It is small, and repaints are throttled.
+        const pctx = pc.getContext("2d", { willReadFrequently: true });
         if (pctx) paintPanorama(pctx, dpr, p);
       }
       paintFrame(ctx, dpr, pc, p, accent);
@@ -220,9 +257,21 @@ export function OverviewStrip({ sources }: { sources: PreviewSources }) {
     { target: boxRef, enabled: !!project, eventOptions: { passive: false }, drag: { filterTaps: true } },
   );
 
+  const count = project?.slideCount ?? 0;
   return (
-    <div className="overview-strip" ref={boxRef}>
-      <canvas ref={canvasRef} />
+    <div className="overview-row">
+      <div className="overview-strip" ref={boxRef}>
+        <canvas ref={canvasRef} />
+      </div>
+      <div className="overview-slide-actions">
+        <IconButton icon="plus" label="Add slide" disabled={!project || count >= MAX_SLIDES} onClick={addSlide} />
+        <IconButton
+          icon="minus"
+          label="Remove last slide"
+          disabled={!project || count <= MIN_SLIDES}
+          onClick={removeLastSlide}
+        />
+      </div>
     </div>
   );
 }

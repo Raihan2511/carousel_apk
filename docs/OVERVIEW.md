@@ -35,7 +35,7 @@ someone swipes through the post. Later it also exports TikTok photo posts and a 
 flowchart LR
     P0["Phase 0<br/>Feasibility<br/>✅ emulator<br/>✅ phone speed"]:::now
     P1["Phase 1<br/>Editor MVP<br/>🔨 Slices A + B built"]:::now
-    P2["Phase 2<br/>Collage kit"]:::todo
+    P2["Phase 2<br/>Collage kit<br/>🔨 built, phone check left"]:::now
     P3["Phase 3<br/>Templates +<br/>Seam Safe"]:::todo
     P4["Phase 4<br/>Every format<br/>(TikTok, Reel)"]:::todo
     P5["Phase 5<br/>Release<br/>(Play Store, Mac)"]:::todo
@@ -52,7 +52,7 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 |---|---|---|
 | 0 · Feasibility | ✅ all 13 pass on the emulator; **speed, memory and smoothness pass on a real phone** (realme P4 Pro, Android 16). Open: Instagram composer order and the 3:4 crop check | Owner confirms the two Instagram checks |
 | 1 · Editor MVP | **Slice A committed and pushed; Slice B built and passed on the emulator (2026-12-23), not yet on the phone.** Slice A ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): dark Projects / Editor / Export done screens, undo/redo, snapping, project thumbnails, quality report. Slice B ([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool with fonts, weight, outline and shadow; layers sheet (reorder, hide, lock); Seam Safe v1 with a one-tap fix and an export gate; Instagram-style swipe preview; schema v2. All free checks and the T3 parity test pass on the Mac. Neither slice has been run on the phone yet | §5 acceptance list |
-| 2 · Collage kit | Not started | Its checklist in §4 |
+| 2 · Collage kit | **Built and passed on the emulator (2026-12-23), not yet on the phone.** Engine and data model: [PHASE2_SLICE_C.md](PHASE2_SLICE_C.md). Screens: [PHASE2_SLICE_D.md](PHASE2_SLICE_D.md) | Its checklist in §4 |
 | 3 · Templates + Smart | Not started | Its checklist in §4 |
 | 4 · Every format | Not started | Reel spike limits in §4 |
 | 5 · Release | Not started | Play listing live |
@@ -120,13 +120,13 @@ works on the phone). 🔨 = built (Slice A or B), waiting for the emulator and p
 - [ ] 🔨 Clean mobile design (replaces the Phase 0 test screen): dark Projects, Editor and Export done in Slice A; text, layers and Seam Safe sheets and the preview in Slice B
 
 ### Phase 2 · Collage kit (your first pick after the editor)
-- [ ] Grid layouts inside a slide and across slides (2, 3, 4-up, mosaic)
-- [ ] Crop and pan a photo inside its frame
-- [ ] Masks: rounded, circle, arch, blob
-- [ ] Borders and frames: thin, film strip, polaroid, torn edge (our own designs)
-- [ ] Backgrounds: colour, gradient, blurred photo, paper texture
-- [ ] Stickers and shapes (our own SVG set)
-- [ ] 8–12 filters (warm, film, faded, B&W, vivid…), identical in preview and export
+- [ ] 🔨 Grid layouts inside a slide and across slides (2, 3, 4-up, mosaic)
+- [ ] 🔨 Crop and pan a photo inside its frame
+- [ ] 🔨 Masks: rounded, circle, arch, blob
+- [ ] 🔨 Borders and frames: thin, film strip, polaroid, torn edge (our own designs)
+- [ ] 🔨 Backgrounds: colour, gradient, blurred photo, paper texture
+- [ ] 🔨 Stickers and shapes (our own SVG set)
+- [ ] 🔨 8–12 filters (warm, film, faded, B&W, vivid…), identical in preview and export
 
 ### Phase 3 · Templates + Smart
 - [ ] About 30 templates in 6 families (photo dump, travel, panorama reveal, before/after, step-by-step text, minimal/film)

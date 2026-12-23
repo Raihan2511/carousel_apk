@@ -222,8 +222,16 @@ Phase 1 is built in two slices. **Slice A** ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.
 slide editor with overview strip, undo/redo, move snapping, export quality report and the dark design.
 Built 2026-12-22, committed and pushed, not yet run on the phone. **Slice B**
 ([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool with weight, outline and shadow, layers sheet (hide,
-lock, reorder), schema v2, Seam Safe v1 and the Instagram swipe preview. Built 2026-12-23 with every free
-check and the T3 parity test green on the Mac; not yet run on the emulator or the phone.
+lock, reorder), schema v2, Seam Safe v1 and the Instagram swipe preview. Done 2026-12-23: committed and
+passed on the emulator; not yet run on the phone.
+
+Phase 2 starts with **Slice C** ([PHASE2_SLICE_C.md](PHASE2_SLICE_C.md)): the Phase 1 finish (keyboard
+reveal, Seam Safe on ink, Grid tab, add and remove slides) and the collage core (schema v3, layouts,
+crop-in-frame, arch and blob masks, frames, fills, stickers, filters and blur), with preview parity. Built
+2026-12-23 with every free check and the T3 parity test green on the Mac (12 fixtures); passed on the
+emulator the same day after one fix; not yet run on the phone. The collage UI is
+**Slice D** ([PHASE2_SLICE_D.md](PHASE2_SLICE_D.md)): built and passed on the emulator 2026-12-23; not yet
+run on the phone.
 
 **Left out on purpose:** cloud sync, accounts, stock photo or music libraries (licensing, and they need
 the network), generative AI, and the 3×3 square "puzzle feed", which broke when Instagram's grid went tall.

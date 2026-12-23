@@ -6,7 +6,7 @@
 import { expect, test } from "@playwright/test";
 import { PNG } from "pngjs";
 
-import type { Layer, Project, Transform } from "../src/core/types";
+import { type Layer, type Project, SCHEMA_VERSION, type Transform } from "../src/core/types";
 import { findBlobs, MARKER_COLOURS } from "../src/parity-tests/compare";
 import type { ParityInput } from "../src/parity-tests/protocol";
 
@@ -26,7 +26,7 @@ function solidPng(w: number, h: number, rgb: readonly number[]): string {
   return `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`;
 }
 
-const base = { opacity: 1, blend: "normal" as const, mask: null, locked: false, hidden: false };
+const base = { opacity: 1, blend: "normal" as const, mask: null, locked: false, hidden: false, frame: null };
 const layers: Layer[] = [
   // Straddles the seam between slide 0 and 1.
   { id: "red", kind: { type: "shape", shape: "rect", fill: { r: 255, g: 0, b: 0, a: 255 } }, transform: tr(1080, 540, 200, 100), ...base },
@@ -35,7 +35,7 @@ const layers: Layer[] = [
   // An image, cropped to its left half, in the middle of slide 1.
   {
     id: "blue",
-    kind: { type: "image", asset: "blue", srcWidth: 64, srcHeight: 32, crop: { x: 0, y: 0, w: 0.5, h: 1 } },
+    kind: { type: "image", asset: "blue", srcWidth: 64, srcHeight: 32, crop: { x: 0, y: 0, w: 0.5, h: 1 }, adjust: null },
     transform: tr(1620, 800, 160, 160),
     ...base,
   },
@@ -50,7 +50,7 @@ const layers: Layer[] = [
 ];
 
 const project: Project = {
-  schemaVersion: 2,
+  schemaVersion: SCHEMA_VERSION,
   id: "smoke",
   name: "smoke",
   aspect: "square",

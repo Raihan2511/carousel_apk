@@ -65,10 +65,22 @@ for (const file of fixtureFiles) {
     const coreDir = info.outputPath("core");
     renderInCore(projectFile, coreDir);
 
-    const input: ParityInput = { project, images: {}, texts: {} };
+    // Whatever the core wrote for a layer, the page draws instead of drawing it itself.
+    const coreFile = (name: string) => {
+      const at = path.join(coreDir, name);
+      return existsSync(at) ? pngDataUrl(at) : undefined;
+    };
+    const rasters: Record<string, string> = {};
+    const adjusted: Record<string, string> = {};
+    const input: ParityInput = { project, images: {}, texts: {}, rasters, adjusted };
     for (const l of project.layers) {
+      const text = coreFile(`text_${l.id}.png`);
+      const raster = coreFile(`layer_${l.id}.png`);
+      const derived = coreFile(`image_${l.id}.png`);
       if (l.kind.type === "image") input.images[l.kind.asset] = pngDataUrl(path.join(IMAGES, `${l.kind.asset}.png`));
-      if (l.kind.type === "text") input.texts[l.id] = pngDataUrl(path.join(coreDir, `text_${l.id}.png`));
+      if (text) input.texts[l.id] = text;
+      if (raster) rasters[l.id] = raster;
+      if (derived) adjusted[l.id] = derived;
     }
 
     page.on("console", (m) => {

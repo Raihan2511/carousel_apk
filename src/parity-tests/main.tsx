@@ -1,7 +1,8 @@
 // T3 parity page (parity.html, dev server only). Renders each slide of a fixture
 // project at export size with the editor's own LayerShape/draw.ts code; the
 // only difference from the editor is the view matrix (`world_to_slide` instead
-// of a screen scale) and where bitmaps come from (fixture files, not proxies).
+// of a screen scale) and where bitmaps come from (fixture files and the
+// core's `render_fixture` output, not proxies and IPC).
 
 import Konva from "konva";
 import { createRef } from "react";
@@ -11,7 +12,7 @@ import { Layer as KLayer, Stage } from "react-konva";
 
 import { initGeometry, worldSize, worldToSlide } from "../core/geometry";
 import type { Layer } from "../core/types";
-import type { Bitmap, DrawSources, TextBitmap } from "../editor/draw";
+import { type Bitmap, type DrawSources, isAdjusted, type LayerBitmap } from "../editor/draw";
 import { BackgroundShape, LayerShape } from "../editor/LayerShape";
 import type { ParityInput } from "./protocol";
 
@@ -26,25 +27,34 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
 
-async function parityRender({ project, images, texts }: ParityInput): Promise<string[]> {
+async function parityRender({ project, images, texts, rasters = {}, adjusted = {} }: ParityInput): Promise<string[]> {
   // Export pixels, not device pixels.
   Konva.pixelRatio = 1;
 
   const imageBitmaps = new Map<string, Bitmap>();
-  const textBitmaps = new Map<string, TextBitmap>();
+  const adjustedBitmaps = new Map<string, Bitmap>();
+  const layerBitmaps = new Map<string, LayerBitmap>();
   for (const l of project.layers) {
     const k = l.kind;
-    if (k.type === "image" && !imageBitmaps.has(k.asset)) {
-      const url = images[k.asset];
-      if (!url) throw new Error(`no fixture image for asset ${k.asset}`);
-      const b = await decode(url);
-      imageBitmaps.set(k.asset, { source: b, width: b.width, height: b.height });
-    } else if (k.type === "text") {
-      const url = texts[l.id];
-      if (!url) throw new Error(`no core text bitmap for layer ${l.id}`);
+    if (k.type === "image") {
+      if (!imageBitmaps.has(k.asset)) {
+        const url = images[k.asset];
+        if (!url) throw new Error(`no fixture image for asset ${k.asset}`);
+        const b = await decode(url);
+        imageBitmaps.set(k.asset, { source: b, width: b.width, height: b.height });
+      }
+      if (isAdjusted(k)) {
+        const url = adjusted[l.id];
+        if (!url) throw new Error(`no core derived image for layer ${l.id}`);
+        const b = await decode(url);
+        adjustedBitmaps.set(l.id, { source: b, width: b.width, height: b.height });
+      }
+    } else if (k.type === "text" || k.type === "sticker" || k.type === "fill") {
+      const url = k.type === "text" ? texts[l.id] : rasters[l.id];
+      if (!url) throw new Error(`no core ${k.type} bitmap for layer ${l.id}`);
       const b = await decode(url);
       const t = l.transform;
-      textBitmaps.set(l.id, {
+      layerBitmaps.set(l.id, {
         source: b,
         width: b.width,
         height: b.height,
@@ -56,7 +66,8 @@ async function parityRender({ project, images, texts }: ParityInput): Promise<st
   }
   const sources: DrawSources = {
     image: (l: Layer) => (l.kind.type === "image" ? (imageBitmaps.get(l.kind.asset) ?? null) : null),
-    text: (l: Layer) => textBitmaps.get(l.id) ?? null,
+    adjusted: (l: Layer) => adjustedBitmaps.get(l.id) ?? null,
+    raster: (l: Layer) => layerBitmaps.get(l.id) ?? null,
   };
 
   const [worldW, worldH] = worldSize(project);
@@ -88,7 +99,7 @@ async function parityRender({ project, images, texts }: ParityInput): Promise<st
     }
   } finally {
     root.render(null);
-    for (const b of [...imageBitmaps.values(), ...textBitmaps.values()]) (b.source as ImageBitmap).close();
+    for (const b of [...imageBitmaps.values(), ...adjustedBitmaps.values(), ...layerBitmaps.values()]) (b.source as ImageBitmap).close();
   }
   return out;
 }

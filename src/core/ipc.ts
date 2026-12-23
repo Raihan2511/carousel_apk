@@ -8,6 +8,7 @@ import type {
   Aspect,
   DeviceInfo,
   ExportResult,
+  FontFamily,
   GcReport,
   ImportBatch,
   ImportedAsset,
@@ -16,6 +17,7 @@ import type {
   PickedFile,
   Project,
   ProjectSummary,
+  TextFit,
 } from "./types";
 
 export const pickImages = (max: number) => invoke<PickedFile[]>("pick_images", { max });
@@ -56,6 +58,16 @@ export const exportProject = (project: Project) => invoke<ExportResult>("export_
 /** Path to a PNG of the text layer's local box at `scale`. */
 export const renderTextPreview = (layer: Layer, scale: number) =>
   invoke<string>("render_text_preview", { layer, scale });
+
+/** The bundled font families, sorted by family, with the weights each ships. */
+export const listFonts = () => invoke<FontFamily[]>("list_fonts", {});
+
+/**
+ * The box `layer`'s text needs: wraps at max(its width, `minWrapWidth`),
+ * then shrinks to the longest line. World px; TS never measures text.
+ */
+export const fitTextBox = (layer: Layer, minWrapWidth: number) =>
+  invoke<TextFit>("fit_text_box", { layer, minWrapWidth });
 
 export const saveToGallery = (files: string[]) => invoke<string[]>("save_to_gallery", { files });
 

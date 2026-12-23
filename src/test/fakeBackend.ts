@@ -9,7 +9,14 @@
 // Commands it does not know reject, unless a test adds a handler to
 // `backend.handlers` (reset with the rest).
 
-import type { ImportedAsset, Project } from "../core/types";
+import {
+  type FontFamily,
+  type ImportedAsset,
+  type Layer,
+  type Project,
+  SCHEMA_VERSION,
+  type TextFit,
+} from "../core/types";
 
 export const backend = {
   calls: [] as string[],
@@ -65,14 +72,46 @@ export const fakeTauriCore = {
         return backend.picked;
       case "import_files":
         return backend.importResult;
+      case "list_fonts":
+        return FAKE_FONTS;
+      case "fit_text_box":
+        return fakeFit(args.layer as Layer, args.minWrapWidth as number);
       default:
         throw `unexpected command ${cmd}`;
     }
   },
 };
 
+/** What `list_fonts` answers unless a test sets a handler. */
+export const FAKE_FONTS: FontFamily[] = [
+  { family: "Inter", weights: [400, 700] },
+  { family: "Pacifico", weights: [400] },
+];
+
+/**
+ * A stand-in for the core's `fit_text_box`: one line per `\n`, wrapped at
+ * max(box width, `minWrapWidth`), nothing measured.
+ */
+export function fakeFit(layer: Layer, minWrapWidth: number): TextFit {
+  if (layer.kind.type !== "text") throw `layer ${layer.id} is not a text layer`;
+  const lines = layer.kind.text.split("\n").length;
+  return {
+    width: Math.max(Math.abs(layer.transform.width), minWrapWidth),
+    height: Math.ceil(lines * layer.kind.lineHeight * layer.kind.fontSize),
+    lines,
+  };
+}
+
 export function emptyProject(id: string, aspect: Project["aspect"] = "portrait4x5", slideCount = 3): Project {
-  return { schemaVersion: 1, id, name: id, aspect, slideCount, background: { r: 255, g: 255, b: 255, a: 255 }, layers: [] };
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id,
+    name: id,
+    aspect,
+    slideCount,
+    background: { r: 255, g: 255, b: 255, a: 255 },
+    layers: [],
+  };
 }
 
 export function asset(n: number): ImportedAsset {

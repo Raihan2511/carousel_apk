@@ -15,7 +15,7 @@ use carousel_core::import::ImportedAsset;
 use carousel_core::model::{Aspect, Layer, Project};
 use carousel_core::platform::{AppDirs, Clock, SystemClock};
 use carousel_core::store::{self, OpenedProject, ProjectSummary};
-use carousel_core::text::render_text_layer;
+use carousel_core::text::{self, FontFamily, TextFit, render_text_layer};
 use carousel_core::thumbs;
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -369,6 +369,34 @@ pub async fn render_text_preview(
         image.save(&tmp).map_err(|e| format!("text preview: {e}"))?;
         std::fs::rename(&tmp, &path).map_err(|e| format!("text preview: {e}"))?;
         Ok(path_string(&path))
+    })
+    .await
+}
+
+/// The bundled font families and the weights each ships, sorted by family.
+#[tauri::command]
+pub async fn list_fonts(state: State<'_, Shared>) -> CmdResult<Vec<FontFamily>> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let fonts = state.fonts()?;
+        Ok(fonts.faces())
+    })
+    .await
+}
+
+/// The box a text layer needs, wrapping at max(its width, `min_wrap_width`).
+#[tauri::command]
+pub async fn fit_text_box(
+    state: State<'_, Shared>,
+    layer: Layer,
+    min_wrap_width: f64,
+) -> CmdResult<TextFit> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let fonts = state.fonts()?;
+        guarded("fit text", || {
+            text::fit_text_box(&layer, min_wrap_width, &fonts)
+        })
     })
     .await
 }

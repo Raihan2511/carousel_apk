@@ -47,6 +47,8 @@ pub fn run() {
             commands::project_thumbnail,
             commands::export_project,
             commands::render_text_preview,
+            commands::list_fonts,
+            commands::fit_text_box,
             commands::save_to_gallery,
             commands::share_slides,
             commands::gc_sweep,

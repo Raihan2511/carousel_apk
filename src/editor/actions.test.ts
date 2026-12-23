@@ -149,26 +149,11 @@ describe("selection bar", () => {
     expect(ids(s)).toEqual([a, b]);
   });
 
-  it("restack moves one step, and at the end of the stack makes no step", async () => {
-    const { actions, s } = await withTwoPhotos();
-    const [a, b] = ids(s);
-    s().select(b);
-
-    actions.restackSelected("forward");
-    expect(s().undoLabel).toBe("Add 2 photos");
-
-    actions.restackSelected("backward");
-    expect(ids(s)).toEqual([b, a]);
-    expect(s().undoLabel).toBe("Send photo backward");
-    expect(s().selectedId).toBe(b);
-  });
-
   it("does nothing without a selection", async () => {
     const { actions, s } = await withTwoPhotos();
     const before = s().project;
     actions.deleteSelected();
     actions.duplicateSelected();
-    actions.restackSelected("forward");
     expect(s().project).toBe(before);
   });
 });

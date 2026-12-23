@@ -48,6 +48,7 @@ export function removeLayer(p: Project, id: string): Project {
 /**
  * A copy of layer `id` named `newId`, offset by `DUPLICATE_OFFSET` and placed
  * just above the original. The caller picks `newId` so it can select the copy.
+ * The copy is never locked or hidden, so it can be seen and moved at once.
  */
 export function duplicateLayer(p: Project, id: string, newId: string = newLayerId()): Project {
   const i = p.layers.findIndex((l) => l.id === id);
@@ -57,19 +58,41 @@ export function duplicateLayer(p: Project, id: string, newId: string = newLayerI
     ...src,
     id: newId,
     transform: { ...src.transform, cx: src.transform.cx + DUPLICATE_OFFSET, cy: src.transform.cy + DUPLICATE_OFFSET },
+    locked: false,
+    hidden: false,
   };
   return { ...p, layers: [...p.layers.slice(0, i + 1), copy, ...p.layers.slice(i + 1)] };
 }
 
-export type RestackDirection = "forward" | "backward";
+/**
+ * Layer `id` moved to stack position `toIndex` (0 = bottom; clamped to the
+ * stack), the others keeping their order. Unknown id, NaN or no move: `p` itself.
+ */
+export function moveLayerTo(p: Project, id: string, toIndex: number): Project {
+  const from = p.layers.findIndex((l) => l.id === id);
+  if (from < 0 || Number.isNaN(toIndex)) return p;
+  const to = Math.max(0, Math.min(p.layers.length - 1, Math.round(toIndex)));
+  if (to === from) return p;
+  const layers = p.layers.filter((l) => l.id !== id);
+  layers.splice(to, 0, p.layers[from]);
+  return { ...p, layers };
+}
 
-/** Swap layer `id` with its neighbour above ("forward") or below. At the end of the stack: `p` itself. */
-export function restackLayer(p: Project, id: string, dir: RestackDirection): Project {
+export interface LayerFlags {
+  locked: boolean;
+  hidden: boolean;
+}
+
+/** Set `locked` and/or `hidden` on layer `id`. Unknown id or nothing changed: `p` itself. */
+export function setLayerFlags(p: Project, id: string, flags: Partial<LayerFlags>): Project {
   const i = p.layers.findIndex((l) => l.id === id);
-  const j = dir === "forward" ? i + 1 : i - 1;
-  if (i < 0 || j < 0 || j >= p.layers.length) return p;
+  if (i < 0) return p;
+  const l = p.layers[i];
+  const locked = flags.locked ?? l.locked;
+  const hidden = flags.hidden ?? l.hidden;
+  if (locked === l.locked && hidden === l.hidden) return p;
   const layers = [...p.layers];
-  [layers[i], layers[j]] = [layers[j], layers[i]];
+  layers[i] = { ...l, locked, hidden };
   return { ...p, layers };
 }
 
@@ -77,6 +100,25 @@ export function restackLayer(p: Project, id: string, dir: RestackDirection): Pro
 export function layerSlide(p: Project, l: Layer): number {
   const [sw] = slideSize(p);
   return Math.max(0, Math.min(p.slideCount - 1, Math.floor(l.transform.cx / sw)));
+}
+
+/** Longest title `layerTitle` makes from a text layer's words, in characters. */
+export const LAYER_TITLE_MAX = 32;
+
+/** What the Layers sheet calls a layer: a text's first line, else its kind. */
+export function layerTitle(l: Layer): string {
+  switch (l.kind.type) {
+    case "image":
+      return "Photo";
+    case "shape":
+      return l.kind.shape === "ellipse" ? "Ellipse" : "Rectangle";
+    case "text": {
+      const line = l.kind.text.split("\n").find((s) => s.trim() !== "")?.trim() ?? "";
+      if (line === "") return "Text";
+      const chars = Array.from(line);
+      return chars.length > LAYER_TITLE_MAX ? `${chars.slice(0, LAYER_TITLE_MAX - 1).join("").trimEnd()}…` : line;
+    }
+  }
 }
 
 /**

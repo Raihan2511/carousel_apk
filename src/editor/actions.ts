@@ -1,5 +1,6 @@
 // What the editor's buttons do: add photos, the stress test and text, and the
-// selection bar's delete, duplicate and restack. Each is one undoable step.
+// selection bar's delete and duplicate. Each is one undoable step. (Moving a
+// layer up or down the stack lives in the Layers sheet: layers/layersTool.ts.)
 // Project-level flows live in src/app/session.ts, export, save and share in
 // src/export/actions.ts.
 
@@ -7,15 +8,7 @@ import { run } from "../app/run";
 import { worldSize } from "../core/geometry";
 import * as ipc from "../core/ipc";
 import type { ImportFailure, Layer } from "../core/types";
-import {
-  duplicateLayer,
-  imageLayer,
-  placePhotos,
-  removeLayer,
-  restackLayer,
-  type RestackDirection,
-  slideSize,
-} from "./layerOps";
+import { duplicateLayer, imageLayer, placePhotos, removeLayer, slideSize } from "./layerOps";
 import type { PreviewSources } from "./previewSources";
 import { newLayerId, useEditor } from "./store";
 
@@ -92,14 +85,6 @@ export function duplicateSelected() {
   state().applyEdit(`Duplicate ${noun(layer)}`, (p) => duplicateLayer(p, layer.id, copyId));
   // During a gesture the edit waits for its end; select the copy only once it exists.
   if (state().project?.layers.some((l) => l.id === copyId)) state().select(copyId);
-}
-
-/** One step up ("forward") or down the stack; at the end of it, nothing (and no undo step). */
-export function restackSelected(dir: RestackDirection) {
-  const layer = selectedLayer();
-  if (!layer) return;
-  const label = dir === "forward" ? `Bring ${noun(layer)} forward` : `Send ${noun(layer)} backward`;
-  state().applyEdit(label, (p) => restackLayer(p, layer.id, dir));
 }
 
 /** P0-7: 15 image layers spread across the world, some crossing seams. */

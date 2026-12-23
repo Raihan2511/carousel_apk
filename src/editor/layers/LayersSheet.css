@@ -1,0 +1,111 @@
+/* The Layers sheet. Colours and sizes come from src/ui/theme.css. Rows stay
+   usable at 360 px: the title takes what the five 44 px buttons leave. */
+
+.layers-empty {
+  margin: var(--space-4) 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.layers-list {
+  list-style: none;
+  /* Reach into the sheet's side padding for a wider title. */
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+}
+
+.layer-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: var(--space-1) 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.layer-row.selected {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* While a row is held the others slide out of its way; the held row follows
+   the finger with no delay. */
+.layers-list.dragging .layer-row {
+  transition: transform 150ms var(--ease);
+}
+
+.layers-list.dragging .layer-row.lifted {
+  z-index: 1;
+  transition: none;
+  background: var(--surface-3);
+  box-shadow: var(--shadow);
+}
+
+.icon-btn.layer-grip {
+  color: var(--text-muted);
+  /* The grip takes the drag; the list must not scroll under it. */
+  touch-action: none;
+  cursor: grab;
+}
+
+.layers-list.dragging .layer-grip {
+  cursor: grabbing;
+}
+
+.layer-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.layer-select:disabled {
+  cursor: default;
+}
+
+.layer-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A hidden layer's row is dimmed and cannot select it (plan B2). */
+.layer-row.is-hidden .layer-select {
+  opacity: 0.45;
+}
+
+.layer-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-s);
+  /* A checkerboard behind the layer, so transparency reads as transparency. */
+  background: repeating-conic-gradient(var(--surface-3) 0 25%, var(--surface-2) 0 50%) 0 0 / 10px 10px;
+}
+
+.layer-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-btn.layer-locked {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layers-list.dragging .layer-row {
+    transition: none;
+  }
+}

@@ -3,12 +3,23 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { initGeometrySync, worldSize } from "../core/geometry";
 import type { Layer, Project, Transform } from "../core/types";
 import { asset, emptyProject } from "../test/fakeBackend";
-import { DUPLICATE_OFFSET, duplicateLayer, placePhotos, removeLayer, restackLayer, slideSize } from "./layerOps";
+import {
+  DUPLICATE_OFFSET,
+  duplicateLayer,
+  LAYER_TITLE_MAX,
+  layerSlide,
+  layerTitle,
+  moveLayerTo,
+  placePhotos,
+  removeLayer,
+  setLayerFlags,
+  slideSize,
+} from "./layerOps";
 
 const T0: Transform = { cx: 100, cy: 200, width: 50, height: 60, rotationDeg: 15, flipX: false, flipY: true };
 
@@ -20,6 +31,8 @@ function layer(id: string): Layer {
     opacity: 0.5,
     blend: "multiply",
     mask: null,
+    locked: false,
+    hidden: false,
   };
 }
 
@@ -71,40 +84,121 @@ describe("duplicateLayer", () => {
     const p = project("a");
     expect(duplicateLayer(p, "zz", "copy")).toBe(p);
   });
+
+  it("the copy of a locked or hidden layer is neither", () => {
+    const p = setLayerFlags(project("a"), "a", { locked: true, hidden: true });
+    const copy = duplicateLayer(p, "a", "copy").layers[1];
+    expect(copy).toMatchObject({ id: "copy", locked: false, hidden: false });
+  });
 });
 
-describe("restackLayer", () => {
-  it("swaps with the neighbour above or below", () => {
-    const p = project("a", "b", "c");
-    expect(ids(restackLayer(p, "a", "forward"))).toEqual(["b", "a", "c"]);
-    expect(ids(restackLayer(p, "c", "backward"))).toEqual(["a", "c", "b"]);
+describe("moveLayerTo", () => {
+  it("moves one layer to a stack position, the rest keeping their order", () => {
+    const p = project("a", "b", "c", "d");
+    expect(ids(moveLayerTo(p, "a", 2))).toEqual(["b", "c", "a", "d"]);
+    expect(ids(moveLayerTo(p, "d", 0))).toEqual(["d", "a", "b", "c"]);
+    expect(ids(moveLayerTo(p, "b", 99))).toEqual(["a", "c", "d", "b"]);
+    expect(ids(moveLayerTo(p, "c", -5))).toEqual(["c", "a", "b", "d"]);
+    expect(ids(p)).toEqual(["a", "b", "c", "d"]);
   });
 
-  it("returns the same project at either end of the stack", () => {
-    const p = project("a", "b", "c");
-    expect(restackLayer(p, "c", "forward")).toBe(p);
-    expect(restackLayer(p, "a", "backward")).toBe(p);
-    expect(restackLayer(p, "zz", "forward")).toBe(p);
+  it("returns the same project when nothing moves", () => {
+    const p = project("a", "b");
+    expect(moveLayerTo(p, "a", 0)).toBe(p);
+    expect(moveLayerTo(p, "b", 5)).toBe(p);
+    expect(moveLayerTo(p, "zz", 0)).toBe(p);
+    expect(moveLayerTo(p, "a", Number.NaN)).toBe(p);
+    const one = project("a");
+    expect(moveLayerTo(one, "a", 3)).toBe(one);
   });
 
-  it("makes no undo step at the ends", async () => {
-    vi.resetModules();
-    const geometry = await import("../core/geometry");
-    geometry.initGeometrySync(readFileSync(fileURLToPath(new URL("../wasm/pkg/carousel_wasm_bg.wasm", import.meta.url))));
-    const store = await import("./store");
-    const ops = await import("./layerOps");
-    const s = () => store.useEditor.getState();
-    s().loadProject(project("a", "b"));
-    const seq = s().editSeq;
+  it("rounds a fractional position and treats ±Infinity as the ends", () => {
+    const p = project("a", "b", "c");
+    expect(ids(moveLayerTo(p, "a", 1.6))).toEqual(["b", "c", "a"]);
+    expect(ids(moveLayerTo(p, "a", 1.4))).toEqual(["b", "a", "c"]);
+    expect(ids(moveLayerTo(p, "a", Infinity))).toEqual(["b", "c", "a"]);
+    expect(ids(moveLayerTo(p, "c", -Infinity))).toEqual(["c", "a", "b"]);
+  });
 
-    s().applyEdit("Bring forward", (p) => ops.restackLayer(p, "b", "forward"));
-    s().applyEdit("Send backward", (p) => ops.restackLayer(p, "a", "backward"));
-    expect(s().canUndo).toBe(false);
-    expect(s().editSeq).toBe(seq);
+  it("keeps every layer object as it was", () => {
+    const p = project("a", "b", "c");
+    const q = moveLayerTo(p, "c", 0);
+    for (const l of p.layers) expect(q.layers).toContain(l);
+  });
+});
 
-    s().applyEdit("Bring forward", (p) => ops.restackLayer(p, "a", "forward"));
-    expect(ids(s().project!)).toEqual(["b", "a"]);
-    expect(s().undoLabel).toBe("Bring forward");
+describe("setLayerFlags", () => {
+  it("sets only the flags given", () => {
+    const p = project("a", "b");
+    const q = setLayerFlags(p, "a", { hidden: true });
+    expect(q.layers[0]).toMatchObject({ hidden: true, locked: false });
+    expect(q.layers[1]).toBe(p.layers[1]);
+    expect(setLayerFlags(q, "a", { locked: true }).layers[0]).toMatchObject({ hidden: true, locked: true });
+  });
+
+  it("returns the same project when nothing changes", () => {
+    const p = project("a");
+    expect(setLayerFlags(p, "a", {})).toBe(p);
+    expect(setLayerFlags(p, "a", { locked: false, hidden: false })).toBe(p);
+    expect(setLayerFlags(p, "zz", { hidden: true })).toBe(p);
+    const both = setLayerFlags(p, "a", { locked: true, hidden: true });
+    expect(setLayerFlags(both, "a", { locked: true })).toBe(both);
+    expect(setLayerFlags(both, "a", { hidden: true, locked: true })).toBe(both);
+  });
+
+  it("touches nothing but the flags", () => {
+    const p = project("a");
+    const q = setLayerFlags(p, "a", { locked: true });
+    expect({ ...q.layers[0], locked: false }).toEqual(p.layers[0]);
+    expect(p.layers[0].locked).toBe(false);
+  });
+});
+
+describe("layerSlide", () => {
+  it("is the slide under the layer's centre, clamped to the project", () => {
+    const p = project("a");
+    const [sw] = slideSize(p);
+    const at = (cx: number) => layerSlide(p, { ...p.layers[0], transform: { ...T0, cx } });
+    expect(at(0)).toBe(0);
+    expect(at(sw * 0.99)).toBe(0);
+    expect(at(sw)).toBe(1);
+    expect(at(sw * 2.5)).toBe(2);
+    expect(at(sw * 3)).toBe(2);
+    expect(at(-50)).toBe(0);
+    expect(at(sw * 99)).toBe(2);
+  });
+});
+
+describe("layerTitle", () => {
+  const text = (t: string): Layer => ({
+    ...layer("t"),
+    kind: {
+      type: "text",
+      text: t,
+      font: "Inter",
+      fontSize: 96,
+      lineHeight: 1.2,
+      color: { r: 0, g: 0, b: 0, a: 255 },
+      align: "left",
+      weight: 400,
+      outline: null,
+      shadow: null,
+    },
+  });
+
+  it("names a text by its first non-empty line, shortened", () => {
+    expect(layerTitle(text("\n  Hello there \nsecond"))).toBe("Hello there");
+    expect(layerTitle(text("   "))).toBe("Text");
+    const long = layerTitle(text("x".repeat(100)));
+    expect(Array.from(long)).toHaveLength(LAYER_TITLE_MAX);
+    expect(long.endsWith("…")).toBe(true);
+  });
+
+  it("names other layers by kind", () => {
+    expect(layerTitle(layer("s"))).toBe("Rectangle");
+    const ellipse: Layer = { ...layer("e"), kind: { type: "shape", shape: "ellipse", fill: { r: 0, g: 0, b: 0, a: 255 } } };
+    expect(layerTitle(ellipse)).toBe("Ellipse");
+    expect(layerTitle(placePhotos(emptyProject("p"), [asset(1)], 0).layers[0])).toBe("Photo");
   });
 });
 

@@ -33,6 +33,8 @@ export const SETTLE_MS = 220;
 export const FLICK_VELOCITY = 0.4;
 /** How far past the panorama's ends a live pan may go, in CSS px. */
 export const PAN_SLACK_PX = 96;
+/** Space `revealRect` leaves around what it brings into view, in CSS px. */
+export const REVEAL_MARGIN_PX = 12;
 
 // ---- pure maths ---------------------------------------------------------------
 
@@ -147,6 +149,57 @@ export function clampView(v: View, box: Box, aspect: Aspect, slideCount: number,
   return { scale: v.scale, tx, ty };
 }
 
+/** Screen rectangle (CSS px in the canvas box) of world rectangle `r`. */
+export function worldRectToScreen(v: View, r: Rect): Rect {
+  return { x: r.x * v.scale + v.tx, y: r.y * v.scale + v.ty, w: r.w * v.scale, h: r.h * v.scale };
+}
+
+/** The shift that brings [a0, a1] inside [lo, hi]; one that does not fit is centred. */
+function shiftInto(a0: number, a1: number, lo: number, hi: number): number {
+  if (a1 - a0 > hi - lo) return (lo + hi) / 2 - (a0 + a1) / 2;
+  if (a0 < lo) return lo - a0;
+  if (a1 > hi) return hi - a1;
+  return 0;
+}
+
+/**
+ * The view that shows screen rectangle `r` (CSS px in the canvas box) inside
+ * `avail` (the part of the box the user can see, e.g. above the text sheet
+ * and the keyboard), `margin` px clear of its edges, by the smallest pan.
+ * Only when `r` plus its margins is larger than `avail` does it also zoom
+ * out, about the middle of `r`, until it fits. Never zooms in. `v` itself
+ * when `r` is already in place or `avail` is empty.
+ */
+export function revealRect(v: View, r: Rect, avail: Rect, margin = REVEAL_MARGIN_PX): View {
+  if (!(avail.w > 0 && avail.h > 0)) return v;
+  const fit = (room: number, size: number) => (size > 0 && room > 0 ? room / size : 1);
+  const k = Math.min(1, fit(avail.w - 2 * margin, r.w), fit(avail.h - 2 * margin, r.h));
+  let view = v;
+  let rect = r;
+  if (k < 1) {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    view = { scale: v.scale * k, tx: cx - (cx - v.tx) * k, ty: cy - (cy - v.ty) * k };
+    rect = { x: cx - (r.w * k) / 2, y: cy - (r.h * k) / 2, w: r.w * k, h: r.h * k };
+  }
+  const dx = shiftInto(rect.x - margin, rect.x + rect.w + margin, avail.x, avail.x + avail.w);
+  const dy = shiftInto(rect.y - margin, rect.y + rect.h + margin, avail.y, avail.y + avail.h);
+  if (view === v && dx === 0 && dy === 0) return v;
+  return { scale: view.scale, tx: view.tx + dx, ty: view.ty + dy };
+}
+
+/**
+ * The part of the canvas box (`width × height`, its top at page y `top`) a
+ * sheet whose top edge is at page y `sheetTop` leaves visible, below page y
+ * `visibleTop` (where the visual viewport starts when the keyboard has
+ * scrolled it). In canvas box px, for `revealRect`.
+ */
+export function areaAbove(top: number, width: number, height: number, sheetTop: number, visibleTop = 0): Rect {
+  const y = Math.min(height, Math.max(0, visibleTop - top));
+  const bottom = Math.max(y, Math.min(height, sheetTop - top));
+  return { x: 0, y, w: Math.max(0, width), h: bottom - y };
+}
+
 // ---- store --------------------------------------------------------------------
 
 export interface ViewState {
@@ -176,13 +229,31 @@ export interface ViewState {
   settle(flick?: -1 | 0 | 1, startSlide?: number): void;
   /** Stop a running animation where it is. */
   stop(): void;
+  /**
+   * The view `reveal` moved away from, which `unreveal` goes back to. Null
+   * when nothing is revealed, or once the view has been set some other way
+   * (a pan, a slide change, a refit), which `unreveal` then leaves alone.
+   */
+  revealFrom: View | null;
+  /**
+   * Bring world rectangle `world` into `avail` (canvas box px; see
+   * `revealRect`), animated, e.g. the text being typed into above the text
+   * sheet and the keyboard. Worked out from where a running animation is
+   * going, so it composes with a `goToSlide` just before it.
+   */
+  reveal(world: Rect, avail: Rect): void;
+  /** Animate back to the view before the first `reveal`, if nothing else has moved it since. */
+  unreveal(): void;
 }
 
 let anim = 0;
+/** Where the running animation ends; null when none runs. */
+let animTarget: View | null = null;
 
 function stopAnimation() {
   if (anim && typeof cancelAnimationFrame === "function") cancelAnimationFrame(anim);
   anim = 0;
+  animTarget = null;
 }
 
 function reducedMotion() {
@@ -201,6 +272,7 @@ export const useView = create<ViewState>()((set, get) => {
       return;
     }
     set({ currentSlide: slide });
+    animTarget = to;
     const start = performance.now();
     const step = (now: number) => {
       const k = easeOut(Math.min(1, (now - start) / SETTLE_MS));
@@ -212,6 +284,7 @@ export const useView = create<ViewState>()((set, get) => {
         },
       });
       anim = k < 1 ? requestAnimationFrame(step) : 0;
+      if (!anim) animTarget = null;
     };
     anim = requestAnimationFrame(step);
   }
@@ -223,11 +296,13 @@ export const useView = create<ViewState>()((set, get) => {
     aspect: null,
     slideCount: 0,
     projectId: null,
+    revealFrom: null,
 
     goToSlide: (i) => {
       const { box, aspect, slideCount } = get();
       if (!box || !aspect || slideCount < 1) return;
       const slide = Math.min(slideCount - 1, Math.max(0, Math.round(i)));
+      set({ revealFrom: null });
       animateTo(fitSlide(box, aspect, slide), slide);
     },
 
@@ -243,9 +318,20 @@ export const useView = create<ViewState>()((set, get) => {
         box.width !== s.box?.width ||
         box.height !== s.box?.height;
       const slide = newProject ? 0 : Math.min(slideCount - 1, Math.max(0, s.currentSlide));
+      // A repeat report of the same frame (the canvas re-renders after "Add slide") must not cut short
+      // a goToSlide that is already on its way.
+      if (!refit && slideCount === s.slideCount) return;
       stopAnimation();
       if (refit) {
-        set({ box, aspect, slideCount, projectId, currentSlide: slide, view: fitSlide(box, aspect, slide) });
+        set({
+          box,
+          aspect,
+          slideCount,
+          projectId,
+          currentSlide: slide,
+          view: fitSlide(box, aspect, slide),
+          revealFrom: null,
+        });
       } else if (slideCount !== s.slideCount) {
         // Fewer slides may leave the view past the end.
         const view = clampView(s.view!, box, aspect, slideCount);
@@ -257,7 +343,11 @@ export const useView = create<ViewState>()((set, get) => {
       stopAnimation();
       const { box, aspect, slideCount, currentSlide } = get();
       const ready = box && aspect && slideCount > 0;
-      set({ view, currentSlide: ready ? nearestSlide(view, box, aspect, slideCount) : currentSlide });
+      set({
+        view,
+        currentSlide: ready ? nearestSlide(view, box, aspect, slideCount) : currentSlide,
+        revealFrom: null,
+      });
     },
 
     settle: (flick = 0, startSlide) => {
@@ -273,5 +363,22 @@ export const useView = create<ViewState>()((set, get) => {
     },
 
     stop: stopAnimation,
+
+    reveal: (world, avail) => {
+      const { view, currentSlide, revealFrom } = get();
+      const base = animTarget ?? view;
+      if (!base) return;
+      const to = revealRect(base, worldRectToScreen(base, world), avail);
+      if (to === base) return;
+      animateTo(to, currentSlide);
+      set({ revealFrom: revealFrom ?? base });
+    },
+
+    unreveal: () => {
+      const { view, currentSlide, revealFrom } = get();
+      if (!revealFrom) return;
+      set({ revealFrom: null });
+      if ((animTarget ?? view) !== revealFrom) animateTo(revealFrom, currentSlide);
+    },
   };
 });

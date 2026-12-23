@@ -4,10 +4,11 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initGeometrySync } from "../core/geometry";
 import {
+  areaAbove,
   clampView,
   fitSlide,
   fitWorld,
@@ -15,12 +16,15 @@ import {
   isAtFit,
   nearestSlide,
   PEEK_PX,
+  REVEAL_MARGIN_PX,
+  revealRect,
   screenToWorld,
   settleIndex,
   slideSize,
   useView,
   viewMatrix,
   visibleWorld,
+  worldRectToScreen,
   worldToScreen,
   zoomAt,
 } from "./view";
@@ -142,10 +146,120 @@ describe("settling", () => {
   });
 });
 
+describe("revealing a rectangle above the text sheet", () => {
+  const v = { scale: 0.5, tx: 20, ty: 40 };
+  /** The part of a 390 × 600 canvas above a sheet whose top is 300 px down it. */
+  const above = { x: 0, y: 0, w: 390, h: 300 };
+  const m = REVEAL_MARGIN_PX;
+  const inside = (r: { x: number; y: number; w: number; h: number }, a: typeof above) =>
+    r.x >= a.x + m - 1e-9 &&
+    r.y >= a.y + m - 1e-9 &&
+    r.x + r.w <= a.x + a.w - m + 1e-9 &&
+    r.y + r.h <= a.y + a.h - m + 1e-9;
+
+  it("leaves the view alone when the rectangle is already in view", () => {
+    expect(revealRect(v, { x: 100, y: 100, w: 100, h: 50 }, above)).toBe(v);
+  });
+
+  it("pans a rectangle behind the sheet up just above it, the scale kept", () => {
+    const r = { x: 100, y: 380, w: 120, h: 60 };
+    const to = revealRect(v, r, above);
+    expect(to.scale).toBe(v.scale);
+    expect(to.tx).toBe(v.tx);
+    // Bottom edge plus the margin lands on the sheet's top.
+    expect(to.ty).toBeCloseTo(v.ty - (380 + 60 + m - 300), 9);
+    const world = { x: (r.x - v.tx) / v.scale, y: (r.y - v.ty) / v.scale, w: r.w / v.scale, h: r.h / v.scale };
+    expect(inside(worldRectToScreen(to, world), above)).toBe(true);
+  });
+
+  it("pans down and sideways too, by the smallest move", () => {
+    const to = revealRect(v, { x: -50, y: -20, w: 100, h: 50 }, above);
+    expect(to).toEqual({ scale: v.scale, tx: v.tx + 50 + m, ty: v.ty + 20 + m });
+    // Below a visual viewport that starts 80 px down the canvas.
+    const lower = { x: 0, y: 80, w: 390, h: 220 };
+    expect(revealRect(v, { x: 10 + m, y: 50, w: 100, h: 50 }, lower).ty).toBeCloseTo(v.ty + 30 + m, 9);
+  });
+
+  it("zooms out about the rectangle only when it cannot fit, then fits it", () => {
+    const r = { x: 0, y: 200, w: 300, h: 400 };
+    const to = revealRect(v, r, above);
+    const k = (300 - 2 * m) / 400;
+    expect(to.scale).toBeCloseTo(v.scale * k, 12);
+    const world = { x: (r.x - v.tx) / v.scale, y: (r.y - v.ty) / v.scale, w: r.w / v.scale, h: r.h / v.scale };
+    const shown = worldRectToScreen(to, world);
+    expect(shown.h).toBeCloseTo(300 - 2 * m, 9);
+    expect(inside(shown, above)).toBe(true);
+    // Never zooms in.
+    expect(revealRect(v, { x: 100, y: 400, w: 10, h: 10 }, above).scale).toBe(v.scale);
+  });
+
+  it("does nothing with no room at all", () => {
+    expect(revealRect(v, { x: 0, y: 400, w: 10, h: 10 }, { x: 0, y: 0, w: 390, h: 0 })).toBe(v);
+  });
+
+  it("areaAbove is the canvas between the visible top and the sheet, in canvas px", () => {
+    // Canvas at page y 50, 390 × 600; sheet top at page y 420.
+    expect(areaAbove(50, 390, 600, 420)).toEqual({ x: 0, y: 0, w: 390, h: 370 });
+    // Sheet below the canvas: all of it.
+    expect(areaAbove(50, 390, 600, 900)).toEqual({ x: 0, y: 0, w: 390, h: 600 });
+    // The visual viewport scrolled 100 px down the page.
+    expect(areaAbove(50, 390, 600, 420, 100)).toEqual({ x: 0, y: 50, w: 390, h: 320 });
+    // Sheet over the whole canvas: nothing.
+    expect(areaAbove(50, 390, 600, 20).h).toBe(0);
+  });
+});
+
 describe("useView", () => {
   beforeEach(() => {
     // No rAF in Node: animations land at once.
-    useView.setState({ view: null, currentSlide: 0, box: null, aspect: null, slideCount: 0, projectId: null });
+    useView.setState({
+      view: null,
+      currentSlide: 0,
+      box: null,
+      aspect: null,
+      slideCount: 0,
+      projectId: null,
+      revealFrom: null,
+    });
+  });
+
+  it("reveal keeps the text above the sheet; unreveal puts the view back", () => {
+    const s = useView.getState;
+    s().setFrame(PHONE, "portrait4x5", 3, "p1");
+    s().goToSlide(1);
+    const fitted = s().view!;
+    // A text low on slide 1, and a sheet over the bottom half of the canvas.
+    const text = { x: 1300, y: 1100, w: 600, h: 150 };
+    const avail = { x: 0, y: 0, w: PHONE.width, h: 300 };
+    s().reveal(text, avail);
+    const shown = worldRectToScreen(s().view!, text);
+    expect(shown.y + shown.h).toBeLessThanOrEqual(300 - REVEAL_MARGIN_PX + 1e-9);
+    expect(shown.y).toBeGreaterThanOrEqual(REVEAL_MARGIN_PX - 1e-9);
+    expect(s().view!.scale).toBe(fitted.scale);
+    expect(s().currentSlide).toBe(1);
+    expect(s().revealFrom).toBe(fitted);
+    // A second reveal (the sheet grew) still restores to the first view.
+    s().reveal(text, { ...avail, h: 280 });
+    expect(s().revealFrom).toBe(fitted);
+    s().unreveal();
+    expect(s().view).toEqual(fitted);
+    expect(s().revealFrom).toBeNull();
+  });
+
+  it("unreveal leaves a view that was changed since alone", () => {
+    const s = useView.getState;
+    s().setFrame(PHONE, "portrait4x5", 3, "p1");
+    s().reveal({ x: 100, y: 1200, w: 300, h: 100 }, { x: 0, y: 0, w: PHONE.width, h: 250 });
+    expect(s().revealFrom).not.toBeNull();
+    // The keyboard resized the canvas: a refit, nothing to restore.
+    s().setFrame({ width: 390, height: 400 }, "portrait4x5", 3, "p1");
+    expect(s().revealFrom).toBeNull();
+    const refit = s().view;
+    s().unreveal();
+    expect(s().view).toBe(refit);
+    // Nothing to reveal: no restore point either.
+    s().reveal({ x: 300, y: 300, w: 100, h: 100 }, { x: 0, y: 0, w: 390, h: 400 });
+    expect(s().revealFrom).toBeNull();
   });
 
   it("a new project starts fitted on slide 0; goToSlide clamps", () => {
@@ -181,6 +295,29 @@ describe("useView", () => {
 
     s().fit();
     expect(s().view!.scale).toBeCloseTo(v.scale, 12);
+  });
+
+  it("a repeat report of the same frame does not cut short a slide animation (Add slide)", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      frames[id - 1] = () => {};
+    });
+    try {
+      const s = useView.getState;
+      s().setFrame(PHONE, "portrait3x4", 3, "p1");
+      // "Add slide": the strip reports 4 slides and heads for the last one…
+      s().setFrame(PHONE, "portrait3x4", 4, "p1");
+      s().goToSlide(3);
+      // …then the canvas re-renders and reports the same frame again.
+      s().setFrame(PHONE, "portrait3x4", 4, "p1");
+      const t = performance.now() + 10_000;
+      while (frames.length) frames.shift()!(t);
+      expect(s().currentSlide).toBe(3);
+      expect(s().view).toEqual(fitSlide(PHONE, "portrait3x4", 3));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("fewer slides pull the view back inside", () => {

@@ -13,14 +13,22 @@
 // `bottom: 0` is then above the keyboard already) or overlaid (only the
 // visual viewport shrinks). `useKeyboardInset` covers the second case by
 // lifting the sheet by the part of the page the keyboard hides.
+//
+// Either way the sheet and the keyboard cover the bottom of the canvas, so
+// `useRevealText` pans the view (view.ts `reveal`) until the text being
+// edited sits above them, whenever the sheet, the keyboard, the canvas or the
+// text's box changes, and puts the view back when the sheet closes.
 
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { layerWorldBounds } from "../../core/geometry";
 import type { FontFamily, Rgba8, TextAlign, TextKind } from "../../core/types";
 import { Icon, type IconName } from "../../ui/icons";
 import { Sheet } from "../../ui/Sheet";
+import { useEditor } from "../store";
 import { type TextEffect, textEffect, withColor, withEffect, withFont, withFontSize } from "../textOps";
+import { areaAbove, useView } from "../view";
 import { closeTextSheet, editDraft, loadFonts, useTextSheet } from "./textTool";
 import "./fonts.css";
 import "./TextSheet.css";
@@ -85,9 +93,13 @@ function fromHex(hex: string): Rgba8 | null {
   return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16), a: 255 } : null;
 }
 
+/** Px of the page hidden under the keyboard when it overlays the WebView instead of resizing it. */
+function keyboardInset(vv: VisualViewport): number {
+  return Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+}
+
 /**
- * While `active`, publish `--keyboard-inset` (px of the page hidden under the
- * keyboard when it overlays the WebView instead of resizing it) and
+ * While `active`, publish `--keyboard-inset` (`keyboardInset`) and
  * `--visual-height` (the visible height) on the root element.
  */
 function useKeyboardInset(active: boolean) {
@@ -96,7 +108,7 @@ function useKeyboardInset(active: boolean) {
     if (!active || !vv) return;
     const root = document.documentElement.style;
     const update = () => {
-      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      const inset = keyboardInset(vv);
       root.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
       root.setProperty("--visual-height", `${Math.round(vv.height)}px`);
     };
@@ -110,6 +122,64 @@ function useKeyboardInset(active: boolean) {
       root.removeProperty("--visual-height");
     };
   }, [active]);
+}
+
+/**
+ * While the sheet is open on layer `layerId`, keep that text in the part of
+ * the canvas (`stage`, the element the canvas fills) that the sheet (found
+ * from `inside`, an element in it) and the keyboard leave visible: one
+ * `reveal` per frame in which the sheet's height, the visual viewport, the
+ * canvas box or the layer's box changed. On close, `unreveal`.
+ */
+function useRevealText(
+  open: boolean,
+  layerId: string | null,
+  stage: RefObject<HTMLElement | null> | undefined,
+  inside: RefObject<HTMLElement | null>,
+) {
+  useEffect(() => {
+    const sheet = inside.current?.closest<HTMLElement>(".sheet");
+    if (!open || !layerId || !stage || !sheet) return;
+    const vv = window.visualViewport;
+    let frame = 0;
+    const run = () => {
+      frame = 0;
+      const canvas = stage.current;
+      const layer = useEditor.getState().project?.layers.find((l) => l.id === layerId);
+      if (!canvas || !layer) return;
+      const c = canvas.getBoundingClientRect();
+      // The sheet's place in the layout (its `bottom` is the keyboard inset),
+      // not on screen, where its slide-up animation still moves it.
+      const sheetTop = window.innerHeight - (vv ? keyboardInset(vv) : 0) - sheet.offsetHeight;
+      const avail = areaAbove(c.top, c.width, c.height, sheetTop, vv?.offsetTop ?? 0);
+      useView.getState().reveal(layerWorldBounds(layer.transform), avail);
+    };
+    const request = () => {
+      if (!frame) frame = requestAnimationFrame(run);
+    };
+
+    const resized = new ResizeObserver(request);
+    resized.observe(sheet);
+    vv?.addEventListener("resize", request);
+    vv?.addEventListener("scroll", request);
+    const offView = useView.subscribe((s, prev) => {
+      if (s.box !== prev.box) request();
+    });
+    const offEditor = useEditor.subscribe((s, prev) => {
+      const t = s.project?.layers.find((l) => l.id === layerId)?.transform;
+      if (t !== prev.project?.layers.find((l) => l.id === layerId)?.transform) request();
+    });
+    request();
+    return () => {
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+      vv?.removeEventListener("resize", request);
+      vv?.removeEventListener("scroll", request);
+      offView();
+      offEditor();
+      useView.getState().unreveal();
+    };
+  }, [open, layerId, stage, inside]);
 }
 
 function useFonts(open: boolean): FontFamily[] {
@@ -127,10 +197,19 @@ function useFonts(open: boolean): FontFamily[] {
   return list;
 }
 
-export function TextSheet() {
-  const { open, isNew, draft } = useTextSheet(useShallow((s) => ({ open: s.open, isNew: s.isNew, draft: s.draft })));
+export interface TextSheetProps {
+  /** The element the canvas fills: the text being edited is kept in view inside it. */
+  stage?: RefObject<HTMLElement | null>;
+}
+
+export function TextSheet({ stage }: TextSheetProps = {}) {
+  const { open, isNew, draft, layerId } = useTextSheet(
+    useShallow((s) => ({ open: s.open, isNew: s.isNew, draft: s.draft, layerId: s.layerId })),
+  );
   const fonts = useFonts(open);
+  const controls = useRef<HTMLDivElement>(null);
   useKeyboardInset(open);
+  useRevealText(open, layerId, stage, controls);
   const title = (
     <>
       <span className="text-sheet-title">{isNew ? "Add text" : "Edit text"}</span>
@@ -141,12 +220,20 @@ export function TextSheet() {
   );
   return (
     <Sheet open={open} onClose={closeTextSheet} title={title} className="text-sheet" backdrop="clear">
-      {draft && <TextControls draft={draft} fonts={fonts} />}
+      {draft && <TextControls draft={draft} fonts={fonts} rootRef={controls} />}
     </Sheet>
   );
 }
 
-function TextControls({ draft, fonts }: { draft: TextKind; fonts: FontFamily[] }) {
+function TextControls({
+  draft,
+  fonts,
+  rootRef,
+}: {
+  draft: TextKind;
+  fonts: FontFamily[];
+  rootRef: RefObject<HTMLDivElement | null>;
+}) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [tab, setTab] = useState<TextTab>("font");
   // Focus once, caret at the end, so the keyboard comes up ready to type.
@@ -177,7 +264,7 @@ function TextControls({ draft, fonts }: { draft: TextKind; fonts: FontFamily[] }
   };
 
   return (
-    <div className="text-controls">
+    <div className="text-controls" ref={rootRef}>
       <textarea
         ref={textRef}
         className="text-sheet-input"

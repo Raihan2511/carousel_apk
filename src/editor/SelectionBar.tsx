@@ -9,7 +9,7 @@
 
 import { useShallow } from "zustand/react/shallow";
 
-import type { Layer, LayerCuts } from "../core/types";
+import type { Layer, SeamIssue } from "../core/types";
 import { IconButton } from "../ui/IconButton";
 import type { IconName } from "../ui/icons";
 import { deleteSelected, duplicateSelected } from "./actions";
@@ -22,7 +22,7 @@ import { editSelectedText } from "./text/textTool";
 /** What an action may look at besides the layer. */
 export interface SelectionContext {
   /** Seam Safe issues of the open project (`useSeamIssues`). */
-  seamIssues: readonly LayerCuts[];
+  seamIssues: readonly SeamIssue[];
 }
 
 export interface SelectionAction {

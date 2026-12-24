@@ -1,6 +1,6 @@
-// Seam Safe (plan B6; lane L2; on ink since Slice C, P10): text whose ink
-// crosses a seam or the canvas edge, the one-tap fix, and the gate before
-// export. Signatures are frozen: the selection bar, the toolbar and the
+// Seam Safe (plan B6; lane L2; on ink since Slice C, P10; faces since Phase
+// 3, Slice F): text whose ink crosses a seam or the canvas edge, photos with a
+// face on a seam (`faces.ts`), the one-tap fix, and the gate before export. Signatures are frozen: the selection bar, the toolbar and the
 // canvas call them.
 //
 // The issues come from the core (`text_cut_issues_ink` via wasm), once per
@@ -25,11 +25,12 @@ import { create } from "zustand";
 import { reportError } from "../../app/errors";
 import { textCutIssuesInk } from "../../core/geometry";
 import { measureText } from "../../core/ipc";
-import type { Layer, LayerCuts, Nudge, Project, TextInk } from "../../core/types";
+import type { FaceFix, Layer, Nudge, Project, SeamIssue, TextInk } from "../../core/types";
 import { exportAndShow } from "../../export/actions";
 import { layerSlide } from "../layerOps";
 import { useEditor } from "../store";
 import { useView } from "../view";
+import { faceIssuesOf, facesSettled, requestFaces, useFacesVersion } from "./faces";
 
 /** The export gate ("N texts sit on a cut"). */
 export const useSeamSafeSheet = create<{ open: boolean }>()(() => ({ open: false }));
@@ -120,54 +121,63 @@ export async function inkSettled(project: Project, timeoutMs = INK_WAIT_MS): Pro
 }
 
 /** One array for "no issues", so callers memoising on it do not re-run. */
-const NO_ISSUES: LayerCuts[] = [];
+const NO_ISSUES: SeamIssue[] = [];
 
-/** Projects are replaced, never mutated: one core call per project object and ink version. */
-const issuesCache = new WeakMap<Project, { version: number; issues: LayerCuts[] }>();
+/** Projects are replaced, never mutated: one core call per project object and ink and faces version. */
+const issuesCache = new WeakMap<Project, { version: string; issues: SeamIssue[] }>();
 
 /** The Seam Safe issues of `project`, bottom first; locked layers have no fix. */
-export function seamIssuesOf(project: Project | null): LayerCuts[] {
+export function seamIssuesOf(project: Project | null): SeamIssue[] {
   if (!project) return NO_ISSUES;
-  const version = useInkVersion.getState().version;
+  const version = `${useInkVersion.getState().version}/${useFacesVersion.getState().version}`;
   const cached = issuesCache.get(project);
   if (cached && cached.version === version) return cached.issues;
   const locked = new Set(project.layers.filter((l) => l.locked).map((l) => l.id));
-  const found = textCutIssuesInk(project, inkOf(project)).map((i) =>
-    i.fix && locked.has(i.layerId) ? { ...i, fix: null } : i,
-  );
+  const order = new Map(project.layers.map((l, i) => [l.id, i]));
+  const found = [...textCutIssuesInk(project, inkOf(project)), ...faceIssuesOf(project)]
+    .sort((a, b) => order.get(a.layerId)! - order.get(b.layerId)!)
+    .map((i): SeamIssue => (i.fix && locked.has(i.layerId) ? { ...i, fix: null } : i));
   const issues = found.length > 0 ? found : NO_ISSUES;
   issuesCache.set(project, { version, issues });
   return issues;
 }
 
 /**
- * Visible text layers that cross a cut, bottom first, for the open project.
- * Asks the core for the ink of new or changed texts once no gesture is
- * active, and renders again when it lands.
+ * Visible text layers that cross a cut and photos with a face on one, bottom
+ * first, for the open project. Asks the core for the ink of new or changed
+ * texts and the faces of new photos once no gesture is active, and renders
+ * again when they land.
  */
-export function useSeamIssues(): LayerCuts[] {
+export function useSeamIssues(): SeamIssue[] {
   const project = useEditor((s) => s.project);
   const gestureActive = useEditor((s) => s.gestureActive);
   useInkVersion((s) => s.version);
+  useFacesVersion((s) => s.version);
   useEffect(() => {
-    if (project && !gestureActive) requestInk(project);
+    if (!project || gestureActive) return;
+    requestInk(project);
+    requestFaces(project);
   }, [project, gestureActive]);
   return seamIssuesOf(project);
 }
 
-/** `p` with each layer in `fixes` moved by its nudge; `p` itself if there is nothing to move. */
-function applyFixes(p: Project, fixes: ReadonlyMap<string, Nudge>): Project {
+type Fix = Nudge | FaceFix;
+
+/** `p` with each layer in `fixes` moved, and its photo cropped, as its fix says; `p` itself if there are none. */
+function applyFixes(p: Project, fixes: ReadonlyMap<string, Fix>): Project {
   if (fixes.size === 0) return p;
   const layers = p.layers.map((l) => {
     const n = fixes.get(l.id);
-    return n ? { ...l, transform: { ...l.transform, cx: l.transform.cx + n.dx, cy: l.transform.cy + n.dy } } : l;
+    if (!n) return l;
+    const kind = "crop" in n && l.kind.type === "image" ? { ...l.kind, crop: n.crop } : l.kind;
+    return { ...l, kind, transform: { ...l.transform, cx: l.transform.cx + n.dx, cy: l.transform.cy + n.dy } };
   });
   return { ...p, layers };
 }
 
 /** The fixes of `p`'s issues, by layer id (only those that have one, and only `ids` if given). */
-function fixesOf(p: Project, ids?: ReadonlySet<string>): Map<string, Nudge> {
-  const fixes = new Map<string, Nudge>();
+function fixesOf(p: Project, ids?: ReadonlySet<string>): Map<string, Fix> {
+  const fixes = new Map<string, Fix>();
   for (const i of seamIssuesOf(p)) if (i.fix && (!ids || ids.has(i.layerId))) fixes.set(i.layerId, i.fix);
   return fixes;
 }
@@ -188,12 +198,13 @@ function followMovedLayer(before: Project | null): void {
   if (slide !== view.currentSlide) view.goToSlide(slide);
 }
 
-/** Move the selected text off the cut it crosses: one undo step ("Move text off seam"). */
+/** Move the selected text, or the face in the selected photo, off its cut: one undo step. */
 export function moveSelectedOffSeam(): void {
   const { project, selectedId, applyEdit } = useEditor.getState();
   if (!selectedId) return;
   // Worked out from the project the edit lands on (it waits for a gesture to end).
-  applyEdit("Move text off seam", (p) => applyFixes(p, fixesOf(p, new Set([selectedId]))));
+  const what = project?.layers.find((l) => l.id === selectedId)?.kind.type === "image" ? "face" : "text";
+  applyEdit(`Move ${what} off seam`, (p) => applyFixes(p, fixesOf(p, new Set([selectedId]))));
   followMovedLayer(project);
 }
 
@@ -205,9 +216,9 @@ export function fixAllSeamIssues(): void {
 }
 
 /**
- * The gate's "Fix all": fix what can be fixed, then export if no text is
- * left on a cut. Otherwise the sheet stays open with what is left (text too
- * big for a slide, or locked), for "Export anyway" or cancel.
+ * The gate's "Fix all": fix what can be fixed, then export if nothing is
+ * left on a cut. Otherwise the sheet stays open with what is left (too big
+ * for a slide, or locked), for "Export anyway" or cancel.
  */
 export async function fixAllAndExport(): Promise<void> {
   fixAllSeamIssues();
@@ -223,14 +234,15 @@ export async function exportAnyway(): Promise<void> {
 }
 
 /**
- * Toolbar "Export": ask first if any text sits on a cut, else export. Waits
- * up to `INK_WAIT_MS` for texts still being measured; any not measured by
- * then are checked on their box.
+ * Toolbar "Export": ask first if any text or face sits on a cut, else export.
+ * Waits up to `INK_WAIT_MS` for texts still being measured (any not measured
+ * by then are checked on their box) and photos still being looked at.
  */
 export async function exportWithSeamCheck(): Promise<void> {
   const before = useEditor.getState().project;
   if (!before) return;
-  await inkSettled(before);
+  const photos = before.layers.flatMap((l) => (l.kind.type === "image" ? [l.kind.asset] : []));
+  await Promise.all([inkSettled(before), facesSettled(photos, INK_WAIT_MS)]);
   const project = useEditor.getState().project;
   if (!project) return;
   if (seamIssuesOf(project).length > 0) {

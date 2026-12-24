@@ -81,6 +81,8 @@ export const fakeTauriCore = {
         return `/cache/previews/${(args.layer as Layer).id}@${args.scale as number}.png`;
       case "render_image_preview":
         return `/cache/previews/img_${(args.layer as Layer).id}_${args.longEdge as number}.jpg`;
+      case "find_faces":
+        return [];
       case "measure_text":
         return fakeInk(args.layer as Layer);
       default:

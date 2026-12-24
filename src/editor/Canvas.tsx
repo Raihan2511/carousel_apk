@@ -37,7 +37,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Layer as KLayer, Shape, Stage } from "react-konva";
 
 import { imageToWorld, layerWorldBounds } from "../core/geometry";
-import type { CropRect, Layer, LayerCuts, Project, Rect, SnapGuide, Transform } from "../core/types";
+import type { CropRect, Layer, SeamIssue, Project, Rect, SnapGuide, Transform } from "../core/types";
 import { cropDrag, cropPinch } from "./crop";
 import { drawBackground, drawLayer, type DrawSources } from "./draw";
 import {
@@ -159,7 +159,7 @@ interface Overlay {
   /** A locked selection gets an outline and no handles. */
   selectedLocked: boolean;
   guides: SnapGuide[];
-  issues: readonly LayerCuts[];
+  issues: readonly SeamIssue[];
   layers: readonly Layer[];
   accent: string;
   /** Crop mode: the photo being cropped, with the draft crop; null in edit mode. */

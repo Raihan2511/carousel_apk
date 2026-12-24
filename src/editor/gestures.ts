@@ -25,7 +25,7 @@
 // relative to the canvas box; "world" points are project pixels.
 
 import { layerLocalToWorld, layerWorldBounds, snapMove, snapRotation, worldToLocal } from "../core/geometry";
-import type { Aspect, Layer, LayerCuts, LayerKind, Matrix, Project, Rect, SnapGuide, Transform } from "../core/types";
+import type { Aspect, Layer, SeamIssue, LayerKind, Matrix, Project, Rect, SnapGuide, Transform } from "../core/types";
 import { scaleTextLayer } from "./textOps";
 import { type Box, rectsOverlap, type View, visibleWorld, worldToScreen } from "./view";
 
@@ -242,7 +242,7 @@ export interface SeamBadge {
  * canvas still shows a tappable badge.
  */
 export function seamBadges(
-  issues: readonly LayerCuts[],
+  issues: readonly SeamIssue[],
   layers: readonly Layer[],
   v: View,
   box: Box,

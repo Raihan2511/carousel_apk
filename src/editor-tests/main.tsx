@@ -73,6 +73,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
   },
   render_text_preview: (a) => textPreview(a.layer as Layer, a.scale as number),
   render_layer_preview: (a) => textPreview(a.layer as Layer, a.scale as number),
+  find_faces: () => [],
   measure_text: (a) => {
     const t = (a.layer as Layer).transform;
     return { lines: [{ x: 0, y: 0, w: Math.abs(t.width), h: Math.abs(t.height) }] };

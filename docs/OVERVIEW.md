@@ -36,7 +36,7 @@ flowchart LR
     P0["Phase 0<br/>Feasibility<br/>✅ emulator<br/>✅ phone speed"]:::now
     P1["Phase 1<br/>Editor MVP<br/>🔨 Slices A + B built"]:::now
     P2["Phase 2<br/>Collage kit<br/>🔨 built, phone check left"]:::now
-    P3["Phase 3<br/>Templates +<br/>Seam Safe"]:::todo
+    P3["Phase 3<br/>Templates +<br/>Seam Safe<br/>🔨 Slices E, F built"]:::now
     P4["Phase 4<br/>Every format<br/>(TikTok, Reel)"]:::todo
     P5["Phase 5<br/>Release<br/>(Play Store, Mac)"]:::todo
     P0 --> P1 --> P2 --> P3 --> P4 --> P5
@@ -53,7 +53,7 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 | 0 · Feasibility | ✅ all 13 pass on the emulator; **speed, memory and smoothness pass on a real phone** (realme P4 Pro, Android 16). Open: Instagram composer order and the 3:4 crop check | Owner confirms the two Instagram checks |
 | 1 · Editor MVP | **Slice A committed and pushed; Slice B built and passed on the emulator (2026-12-23), not yet on the phone.** Slice A ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): dark Projects / Editor / Export done screens, undo/redo, snapping, project thumbnails, quality report. Slice B ([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool with fonts, weight, outline and shadow; layers sheet (reorder, hide, lock); Seam Safe v1 with a one-tap fix and an export gate; Instagram-style swipe preview; schema v2. All free checks and the T3 parity test pass on the Mac. Neither slice has been run on the phone yet | §5 acceptance list |
 | 2 · Collage kit | **Built and passed on the emulator (2026-12-23), not yet on the phone.** Engine and data model: [PHASE2_SLICE_C.md](PHASE2_SLICE_C.md). Screens: [PHASE2_SLICE_D.md](PHASE2_SLICE_D.md) | Its checklist in §4 |
-| 3 · Templates + Smart | Not started | Its checklist in §4 |
+| 3 · Templates + Smart | **Slice E built and passed on the emulator (2026-12-23), not yet on the phone:** Photo dump and 30 templates ([PHASE3_SLICE_E.md](PHASE3_SLICE_E.md)). **Slice F built and passed on the emulator, not yet on the phone:** Seam Safe for faces ([PHASE3_SLICE_F.md](PHASE3_SLICE_F.md)) | Its checklist in §4 |
 | 4 · Every format | Not started | Reel spike limits in §4 |
 | 5 · Release | Not started | Play listing live |
 
@@ -129,10 +129,10 @@ works on the phone). 🔨 = built (Slice A or B), waiting for the emulator and p
 - [ ] 🔨 8–12 filters (warm, film, faded, B&W, vivid…), identical in preview and export
 
 ### Phase 3 · Templates + Smart
-- [ ] About 30 templates in 6 families (photo dump, travel, panorama reveal, before/after, step-by-step text, minimal/film)
-- [ ] "Photo dump in one tap": pick 5–20 photos, swipe through ready layouts
-- [ ] Seam Safe v2: on-device face detection, "move off the seam" in one tap
-- [ ] Instagram profile-grid thumbnail preview
+- [ ] 🔨 About 30 templates in 6 families (photo dump, travel, panorama reveal, before/after, step-by-step text, minimal/film)
+- [ ] 🔨 "Photo dump in one tap": pick 5–20 photos, swipe through ready layouts
+- [ ] 🔨 Seam Safe v2: on-device face detection, "move off the seam" in one tap
+- [ ] 🔨 Instagram profile-grid thumbnail preview (built in Phase 2)
 
 ### Phase 4 · Every format
 - [ ] Spike first: 15 s 1080×1920 reel renders in ≤ 60 s and ≤ 350 MB on the phone

@@ -123,4 +123,21 @@ describe("finding #3 on Export done: an edit sends it back to the editor", () =>
     expect(win.index).toBe(1);
     stop();
   });
+
+  it("an edit while the reel screen is shown goes back through Export done to the editor", async () => {
+    const win = fakeWindow();
+    vi.stubGlobal("window", win);
+    const { editor, exporting } = await load();
+    const nav = await import("../app/nav");
+    nav.installNav({ name: "editor", projectId: "p0" });
+    const stop = exporting.installStaleExportGuard();
+    await exporting.exportAndShow();
+    await nav.navigate({ name: "reel", projectId: "p0" });
+
+    editor.addText();
+    await vi.waitFor(() => expect(nav.useNav.getState().screen).toEqual({ name: "editor", projectId: "p0" }));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(win.index).toBe(1);
+    stop();
+  });
 });

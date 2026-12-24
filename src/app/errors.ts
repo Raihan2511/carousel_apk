@@ -41,6 +41,7 @@ const KNOWN: readonly (readonly [RegExp, string | null])[] = [
   [/project \S+ is damaged/i, "This project needs repairing first: open it once, then try again."],
   [/no project \S+/i, "That project no longer exists."],
   [NO_PERMISSION, "The phone didn't allow access to a file. Please try again."],
+  [/only available on Android/i, "This works on Android phones only."],
   [/asset missing/i, "A photo this project uses is missing from the app's storage."],
 ];
 

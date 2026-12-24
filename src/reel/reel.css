@@ -1,0 +1,69 @@
+.reel-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+}
+
+/* 9:16, as tall as the screen allows with the buttons still in view. */
+.reel-frame {
+  flex: none;
+  height: min(52vh, 560px);
+  aspect-ratio: 9 / 16;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.reel-lengths {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.reel-length {
+  min-height: var(--touch);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  touch-action: manipulation;
+}
+
+.reel-length.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.reel-length:disabled:not(.selected) {
+  color: var(--text-disabled);
+}
+
+.reel-length:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.reel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.reel-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.reel-progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}

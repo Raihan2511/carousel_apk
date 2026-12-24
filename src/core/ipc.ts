@@ -18,6 +18,7 @@ import type {
   PickedFile,
   Project,
   ProjectSummary,
+  ReelResult,
   TextFit,
   TextInk,
 } from "./types";
@@ -56,6 +57,14 @@ export const deleteProject = (id: string) => invoke<null>("delete_project", { id
 export const projectThumbnail = (id: string) => invoke<string>("project_thumbnail", { id });
 
 export const exportProject = (project: Project) => invoke<ExportResult>("export_project", { project });
+
+/** A panning 9:16 MP4 of exported slides (Android only). Rejects with "cancelled" after `cancelReel`. */
+export const makeReel = (files: string[], seconds: number) => invoke<ReelResult>("make_reel", { files, seconds });
+
+/** How much of the reel being made is done, 0 to 1. */
+export const reelProgress = () => invoke<number>("reel_progress", {});
+
+export const cancelReel = () => invoke<null>("cancel_reel", {});
 
 /** Path to a PNG of the text layer's local box at `scale`. Same as `renderLayerPreview` for text. */
 export const renderTextPreview = (layer: Layer, scale: number) =>

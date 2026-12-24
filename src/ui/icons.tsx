@@ -10,6 +10,12 @@ const PATHS = {
   redo: <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
+  reel: (
+    <>
+      <rect x="6" y="2" width="12" height="20" rx="2" />
+      <path d="m10.5 9 4 3-4 3z" />
+    </>
+  ),
   photos: (
     <>
       <rect x="3" y="3" width="18" height="18" rx="2" />

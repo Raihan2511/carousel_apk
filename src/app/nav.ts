@@ -21,6 +21,8 @@ export type Screen =
   | { name: "dump" }
   | { name: "editor"; projectId: string }
   | { name: "export"; projectId: string }
+  /** Make a Reel, from the slides just exported. */
+  | { name: "reel"; projectId: string }
   | { name: "preview"; projectId: string };
 
 export type LeaveGuard = (from: Screen, to: Screen) => Promise<boolean>;
@@ -51,8 +53,12 @@ function isNavEntry(v: unknown): v is NavEntry {
   return typeof v === "object" && v !== null && "screen" in v && typeof (v as NavEntry).idx === "number";
 }
 
-/** The screens under `s`: Projects → Editor → Export done or Preview; Projects → Templates or Photo dump. */
+/** The screens under `s`: Projects → Editor → Export done (→ Reel) or Preview; Projects → Templates or Photo dump. */
 function parents(s: Screen): Screen[] {
+  if (s.name === "reel") {
+    const done: Screen = { name: "export", projectId: s.projectId };
+    return [...parents(done), done];
+  }
   if (s.name === "export" || s.name === "preview") {
     return [{ name: "projects" }, { name: "editor", projectId: s.projectId }];
   }

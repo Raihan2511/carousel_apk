@@ -56,20 +56,21 @@ export function share() {
 }
 
 /**
- * While Export done is shown, an export that is cleared (an edit, undo, a
- * reload) sends it back to the editor: it must never offer Save or Share for
+ * While Export done (or the reel made from it) is shown, an export that is cleared (an edit, undo, a
+ * reload) sends it back to the editor, one screen at a time: it must never offer Save or Share for
  * files that no longer match the canvas. Returns a stop function.
  */
 export function installStaleExportGuard(): () => void {
-  /** A back is on its way (it lands as an async popstate): do not send a second. */
-  let returning = false;
+  /** The screen a back is on its way from (it lands as an async popstate): do not send a second. */
+  let returning: string | null = null;
   const check = () => {
-    if (useNav.getState().screen.name !== "export") {
-      returning = false;
+    const { name } = useNav.getState().screen;
+    if (name !== "export" && name !== "reel") {
+      returning = null;
       return;
     }
-    if (returning || state().exportResult) return;
-    returning = true;
+    if (returning === name || state().exportResult) return;
+    returning = name;
     goBack();
   };
   const unsubNav = useNav.subscribe(check);

@@ -458,6 +458,16 @@ export type ExportResult = ExportReport & {
   cacheBudgetBytes: number;
 };
 
+/** What `make_reel` wrote, beside the slides it was made from. */
+export interface ReelResult {
+  file: string;
+  seconds: number;
+  width: number;
+  height: number;
+  fileBytes: number;
+  totalMs: number;
+}
+
 export interface DeviceInfo {
   platform: string;
   model: string;

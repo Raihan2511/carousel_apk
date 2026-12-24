@@ -22,6 +22,7 @@ import { ExportDoneScreen } from "./export/ExportDoneScreen";
 import { PreviewScreen } from "./preview/PreviewScreen";
 import { commitPendingDelete, installPendingDeletes } from "./projects/projects";
 import { ProjectsScreen } from "./projects/ProjectsScreen";
+import { ReelScreen } from "./reel/ReelScreen";
 import "./ui/ui.css";
 import "./App.css";
 
@@ -95,6 +96,7 @@ export default function App() {
   if (!ready) body = <main className="screen splash" aria-busy="true" />;
   else if (screen.name === "editor") body = <EditorScreen sources={sources} />;
   else if (screen.name === "export") body = <ExportDoneScreen />;
+  else if (screen.name === "reel") body = <ReelScreen />;
   else if (screen.name === "preview") body = <PreviewScreen sources={sources} />;
   else if (screen.name === "templates") body = <TemplatesScreen sources={sources} />;
   else if (screen.name === "dump") body = <DumpScreen sources={sources} />;

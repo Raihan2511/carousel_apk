@@ -1,5 +1,5 @@
 // Export done: the slides just written, a quality report from the core's
-// ExportReport (plan D8), Save to gallery, Share, and Back to editor.
+// ExportReport (plan D8), Save to gallery, Share, Make a Reel, and Back to editor.
 //
 // Thumbnails are decoded one at a time and shrunk into small canvases: ten
 // full-size <img> would hold ~60 MB of pixels next to a ~270 MB peak. A
@@ -12,38 +12,16 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 
-import { goBack } from "../app/nav";
+import { goBack, navigate } from "../app/nav";
 import { useEditor } from "../editor/store";
 import { Icon } from "../ui/icons";
 import { IconButton } from "../ui/IconButton";
 import * as exporting from "./actions";
 import { formatBytes, qualityReport } from "./report";
+import { decodeSmall } from "./thumbs";
 
 /** CSS px height of a slide thumbnail. */
 const THUMB_HEIGHT = 200;
-
-async function loadImage(url: string): Promise<HTMLImageElement> {
-  const img = new Image();
-  img.decoding = "async";
-  img.src = url;
-  await img.decode();
-  return img;
-}
-
-/** Decode `url` and return it `height` device px tall; the full-size image is let go first. */
-async function decodeSmall(url: string, height: number): Promise<ImageBitmap> {
-  const img = await loadImage(url);
-  try {
-    const s = Math.min(1, height / img.naturalHeight);
-    return await createImageBitmap(img, {
-      resizeWidth: Math.max(1, Math.round(img.naturalWidth * s)),
-      resizeHeight: Math.max(1, Math.round(img.naturalHeight * s)),
-      resizeQuality: "high",
-    });
-  } finally {
-    img.src = "";
-  }
-}
 
 function SlideStrip({ files, fileBytes, width, height }: { files: string[]; fileBytes: number[]; width: number; height: number }) {
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
@@ -98,6 +76,7 @@ function SlideStrip({ files, fileBytes, width, height }: { files: string[]; file
 
 export function ExportDoneScreen() {
   const result = useEditor((s) => s.exportResult);
+  const projectId = useEditor((s) => s.project?.id);
   const busy = useEditor((s) => s.busy !== null);
   // One gallery copy per export: saving the same files again would duplicate them.
   const saved = useEditor((s) => s.galleryUris !== null);
@@ -132,6 +111,16 @@ export function ExportDoneScreen() {
             <button type="button" className="btn btn-block" disabled={busy} onClick={() => void exporting.share()}>
               <Icon name="share" /> Share
             </button>
+            {projectId && (
+              <button
+                type="button"
+                className="btn btn-block"
+                disabled={busy}
+                onClick={() => void navigate({ name: "reel", projectId })}
+              >
+                <Icon name="reel" /> Make a Reel
+              </button>
+            )}
             <button type="button" className="btn btn-quiet btn-block" onClick={goBack}>
               Back to editor
             </button>

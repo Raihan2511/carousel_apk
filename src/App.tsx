@@ -9,6 +9,8 @@ import { useShallow } from "zustand/react/shallow";
 
 import { installHardwareBack, installNav, useNav } from "./app/nav";
 import * as session from "./app/session";
+import { DumpScreen } from "./create/DumpScreen";
+import { TemplatesScreen } from "./create/TemplatesScreen";
 import { DevPanel } from "./dev/DevPanel";
 import { useDevMode } from "./dev/devMode";
 import { startAutosave } from "./editor/autosave";
@@ -94,6 +96,8 @@ export default function App() {
   else if (screen.name === "editor") body = <EditorScreen sources={sources} />;
   else if (screen.name === "export") body = <ExportDoneScreen />;
   else if (screen.name === "preview") body = <PreviewScreen sources={sources} />;
+  else if (screen.name === "templates") body = <TemplatesScreen sources={sources} />;
+  else if (screen.name === "dump") body = <DumpScreen sources={sources} />;
   else body = <ProjectsScreen sources={sources} />;
 
   return (

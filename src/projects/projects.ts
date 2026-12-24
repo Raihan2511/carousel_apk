@@ -12,7 +12,7 @@ import { create } from "zustand";
 import { reportError } from "../app/errors";
 import * as session from "../app/session";
 import * as ipc from "../core/ipc";
-import type { Aspect, ProjectSummary } from "../core/types";
+import type { Aspect, Project, ProjectSummary } from "../core/types";
 import type { PreviewSources } from "../editor/previewSources";
 import { useEditor } from "../editor/store";
 
@@ -112,6 +112,12 @@ export async function openFromList(id: string, sources: PreviewSources) {
 export async function createFromList(aspect: Aspect, slideCount: number, sources: PreviewSources) {
   await commitPendingDelete();
   await session.createProject(aspect, slideCount, sources);
+}
+
+/** `session.createFromDraft`, after a delete still waiting for Undo. */
+export async function createFromDraft(draft: Project): Promise<boolean> {
+  await commitPendingDelete();
+  return session.createFromDraft(draft);
 }
 
 /** True if renamed (the list is refreshed); false if it failed (the error is shown). */

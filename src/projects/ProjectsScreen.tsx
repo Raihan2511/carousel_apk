@@ -3,6 +3,8 @@
 // long-press or ⋮ opens Rename / Duplicate / Delete. Delete hides the card at
 // once and offers Undo for 5 s (see projects.ts). A damaged project says
 // "Can't open" and only offers Delete.
+// Photo dump and Templates, the ways to start from photos, have their own
+// buttons over the cards (and under New when there are none).
 //
 // Tapping the title DEV_TAPS times in a row toggles developer mode.
 
@@ -15,6 +17,7 @@ import {
   useState,
 } from "react";
 
+import { navigate, type Screen } from "../app/nav";
 import type { ProjectSummary } from "../core/types";
 import { tapTitle, useDevMode } from "../dev/devMode";
 import type { PreviewSources } from "../editor/previewSources";
@@ -247,6 +250,20 @@ function MenuSheet({
   );
 }
 
+/** The two ways to start from photos, each with its own screen. */
+function StartButtons({ disabled, onGo }: { disabled: boolean; onGo(to: Screen): void }) {
+  return (
+    <div className="start-buttons">
+      <button type="button" className="btn" disabled={disabled} onClick={() => onGo({ name: "dump" })}>
+        <Icon name="photoDump" /> Photo dump
+      </button>
+      <button type="button" className="btn" disabled={disabled} onClick={() => onGo({ name: "templates" })}>
+        <Icon name="templates" /> Templates
+      </button>
+    </div>
+  );
+}
+
 export function ProjectsScreen({ sources }: ProjectsScreenProps) {
   const all = useProjects((s) => s.summaries);
   const pending = useProjects((s) => s.pendingDelete);
@@ -278,6 +295,11 @@ export function ProjectsScreen({ sources }: ProjectsScreenProps) {
   const open = (p: ProjectSummary) => {
     if (!busy) void openFromList(p.id, sources);
   };
+  /** Undo is only offered here, so a delete waiting for it is carried out first. */
+  const go = async (to: Screen) => {
+    await commitPendingDelete();
+    await navigate(to);
+  };
   const onTitle = () => {
     if (tapTitle()) setToast(devOn ? "Developer mode off" : "Developer mode on");
   };
@@ -297,8 +319,10 @@ export function ProjectsScreen({ sources }: ProjectsScreenProps) {
             <button type="button" className="btn btn-primary btn-big" disabled={busy} onClick={() => setNewOpen(true)}>
               <Icon name="plus" /> New carousel
             </button>
+            <StartButtons disabled={busy} onGo={(to) => void go(to)} />
           </div>
         )}
+        {summaries && summaries.length > 0 && <StartButtons disabled={busy} onGo={(to) => void go(to)} />}
         {summaries && summaries.length > 0 && (
           <div className="project-grid">
             {summaries.map((p) => (

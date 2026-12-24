@@ -11,7 +11,7 @@
 // newest project left with an unclean shutdown, else show Projects.
 
 import * as ipc from "../core/ipc";
-import type { Aspect, OpenedProject, ProjectSummary, Recovery } from "../core/types";
+import type { Aspect, OpenedProject, Project, ProjectSummary, Recovery } from "../core/types";
 import {
   AutosaveError,
   closeSession,
@@ -21,9 +21,10 @@ import {
   openSession,
 } from "../editor/autosave";
 import type { PreviewSources } from "../editor/previewSources";
+import { adoptContent } from "../templates/build";
 import { flushScheduledTransforms, useEditor } from "../editor/store";
 import { reportError, UserError } from "./errors";
-import { navigate, type Screen, setLeaveGuard } from "./nav";
+import { navigate, projectOf, type Screen, setLeaveGuard, useNav } from "./nav";
 import { run } from "./run";
 
 /** localStorage key: id of the project the editor shows, until the user leaves it on purpose. */
@@ -53,7 +54,9 @@ async function show(opened: OpenedProject, sources: PreviewSources) {
 /** Show the editor for the project just loaded; a relaunch reopens it from now on. */
 async function enterEditor(id: string) {
   localStorage.setItem(LAST_OPEN_KEY, id);
-  if (!(await navigate({ name: "editor", projectId: id }))) {
+  // From Templates or Photo dump the editor takes their place: Back goes to Projects, not to a finished choice.
+  const replace = ["templates", "dump"].includes(useNav.getState().screen.name);
+  if (!(await navigate({ name: "editor", projectId: id }, { replace }))) {
     console.warn("CarouselStudio could not show the editor for", id);
   }
 }
@@ -166,6 +169,34 @@ export function createProject(aspect: Aspect, slideCount: number, _sources: Prev
 }
 
 /**
+ * Make a project with the content of `draft` (a built template or a Photo
+ * dump arrangement; its photos are imported) and open it in the editor. It is
+ * on disk before the editor shows. False if it failed (the error is shown).
+ */
+export async function createFromDraft(draft: Project): Promise<boolean> {
+  let done = false;
+  await run("Creating…", async () => {
+    await closeCurrent();
+    const made = await ipc.newProject(draft.aspect, draft.slideCount);
+    const p = adoptContent(made, draft);
+    try {
+      await ipc.saveProject(p);
+    } catch (e) {
+      // Do not leave an empty project behind.
+      await ipc.deleteProject(made.id).catch(() => undefined);
+      throw e;
+    }
+    await openSession(p.id);
+    state().loadProject(p);
+    state().patch({ banner: null, importLog: [], importBatchMs: null });
+    markSaved();
+    await enterEditor(p.id);
+    done = true;
+  });
+  return done;
+}
+
+/**
  * Save before the editor goes away. False if the save failed: the error is
  * already shown and a retry scheduled, so the caller should stay put.
  */
@@ -216,8 +247,11 @@ export async function closeEditor(): Promise<boolean> {
  * show the project that is open.
  */
 export async function leaveGuard(from: Screen, to: Screen): Promise<boolean> {
-  if (to.name !== "projects") return state().project?.id === to.projectId;
+  const target = projectOf(to);
+  if (target !== null) return state().project?.id === target;
+  // Templates and Photo dump open from Projects only, with no project open.
   if (from.name === "projects") return true;
+  if (projectOf(from) === null) return !state().busy;
   // An import or export still running would land on a closed project.
   if (state().busy) return false;
   return closeEditor();

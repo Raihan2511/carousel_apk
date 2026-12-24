@@ -125,6 +125,21 @@ const PATHS = {
   ),
   /** Back to the default (e.g. the crop that fills the frame). */
   reset: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />,
+  /** Photo dump: a loose pile of photos. */
+  photoDump: (
+    <>
+      <rect x="3" y="8" width="13" height="13" rx="2" />
+      <path d="M8 4.5 18.5 3a2 2 0 0 1 2.2 1.7L22 14a2 2 0 0 1-1.7 2.2M3 18l4-4 6 6" />
+    </>
+  ),
+  /** Templates: slides ready to fill. */
+  templates: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16M15 4v16M9 13h6" />
+    </>
+  ),
+  shuffle: <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

@@ -102,6 +102,19 @@ export async function importAssets(sources: PreviewSources, max: number): Promis
   return imported;
 }
 
+/**
+ * `importAssets` with no project open (Templates, Photo dump): the photos
+ * chosen, in pick order; `[]` if cancelled or failed. Never rejects. Photos
+ * that end up in no project are removed by the next start's gc.
+ */
+export async function pickPhotos(sources: PreviewSources, max: number): Promise<ImportedAsset[]> {
+  let imported: ImportedAsset[] = [];
+  await run("Picking…", async () => {
+    imported = await pickAndImport(sources, max);
+  });
+  return imported;
+}
+
 function selectedLayer(): Layer | null {
   const { project, selectedId } = state();
   return project?.layers.find((l) => l.id === selectedId) ?? null;

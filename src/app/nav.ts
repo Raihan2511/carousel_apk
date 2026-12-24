@@ -16,6 +16,9 @@ import { create } from "zustand";
 
 export type Screen =
   | { name: "projects" }
+  /** The template gallery and Photo dump (Slice E): no project is open there. */
+  | { name: "templates" }
+  | { name: "dump" }
   | { name: "editor"; projectId: string }
   | { name: "export"; projectId: string }
   | { name: "preview"; projectId: string };
@@ -37,21 +40,23 @@ let browserIdx = 0;
 /** A guard is running: other moves are refused or undone. */
 let moving = false;
 
+/** The project a screen shows; null for the screens without one. */
+export const projectOf = (s: Screen): string | null => ("projectId" in s ? s.projectId : null);
+
 function sameScreen(a: Screen, b: Screen): boolean {
-  return a.name === b.name && (a.name === "projects" || a.projectId === (b as { projectId?: string }).projectId);
+  return a.name === b.name && projectOf(a) === projectOf(b);
 }
 
 function isNavEntry(v: unknown): v is NavEntry {
   return typeof v === "object" && v !== null && "screen" in v && typeof (v as NavEntry).idx === "number";
 }
 
-/** The screens under `s`: Projects → Editor → Export done or Preview. */
+/** The screens under `s`: Projects → Editor → Export done or Preview; Projects → Templates or Photo dump. */
 function parents(s: Screen): Screen[] {
   if (s.name === "export" || s.name === "preview") {
     return [{ name: "projects" }, { name: "editor", projectId: s.projectId }];
   }
-  if (s.name === "editor") return [{ name: "projects" }];
-  return [];
+  return s.name === "projects" ? [] : [{ name: "projects" }];
 }
 
 /** Ask the guard; a guard that throws counts as a refusal (and is logged). */

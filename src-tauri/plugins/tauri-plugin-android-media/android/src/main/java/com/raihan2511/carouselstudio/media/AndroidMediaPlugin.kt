@@ -82,6 +82,8 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
     val intent = if (PickVisualMedia.isPhotoPickerAvailable(activity)) {
       val request = PickVisualMediaRequest.Builder()
         .setMediaType(PickVisualMedia.ImageOnly)
+        // Numbered selection, returned in that order (a newer picker; older ones ignore it).
+        .setOrderedSelection(true)
         .build()
       // PickMultipleVisualMedia rejects a limit of 1.
       if (max > 1) {

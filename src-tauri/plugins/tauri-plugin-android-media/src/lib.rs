@@ -2,7 +2,7 @@
 //!
 //! The Kotlin side (`android/`, class `AndroidMediaPlugin`) does the work that
 //! needs the Android framework: Photo Picker, HEIC decoding with
-//! `ImageDecoder`, MediaStore saves and the multi-image share intent. This
+//! `ImageDecoder`, reels with `MediaCodec`, MediaStore saves and the multi-image share intent. This
 //! crate only gives the app typed Rust calls into it. Nothing here is exposed
 //! to the webview; the app's commands are the only IPC surface.
 //!
@@ -51,6 +51,15 @@ pub struct AndroidDeviceInfo {
     pub model: String,
     pub os_version: String,
     pub total_ram_mb: u64,
+}
+
+/// What `make_reel` wrote.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MadeReel {
+    pub width: u32,
+    pub height: u32,
+    pub total_ms: u64,
 }
 
 #[cfg(target_os = "android")]
@@ -170,6 +179,58 @@ impl<R: Runtime> AndroidMedia<R> {
         #[cfg(not(target_os = "android"))]
         {
             let _ = files;
+            Err(Error::Unsupported)
+        }
+    }
+
+    /// Pans over exported slides (JPEG, in order, one size) for `seconds` and
+    /// writes a silent 9:16 MP4 to `out`. Blocks until done; an error, or
+    /// `cancel_reel` from another thread, leaves no file.
+    pub fn make_reel(&self, files: &[PathBuf], out: &Path, seconds: u32) -> Result<MadeReel> {
+        #[cfg(target_os = "android")]
+        {
+            #[derive(Serialize)]
+            struct Args<'a> {
+                files: &'a [PathBuf],
+                out: &'a Path,
+                seconds: u32,
+            }
+            let args = Args { files, out, seconds };
+            Ok(self.handle.run_mobile_plugin("makeReel", args)?)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (files, out, seconds);
+            Err(Error::Unsupported)
+        }
+    }
+
+    /// How much of the reel being made is done, 0 to 1. Blocking, but quick.
+    pub fn reel_progress(&self) -> Result<f64> {
+        #[cfg(target_os = "android")]
+        {
+            #[derive(Deserialize)]
+            struct Progress {
+                done: f64,
+            }
+            let out: Progress = self.handle.run_mobile_plugin("reelProgress", ())?;
+            Ok(out.done)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err(Error::Unsupported)
+        }
+    }
+
+    /// Stops the reel being made; its `make_reel` then fails with "cancelled".
+    pub fn cancel_reel(&self) -> Result<()> {
+        #[cfg(target_os = "android")]
+        {
+            let _: Option<()> = self.handle.run_mobile_plugin("cancelReel", ())?;
+            Ok(())
+        }
+        #[cfg(not(target_os = "android"))]
+        {
             Err(Error::Unsupported)
         }
     }

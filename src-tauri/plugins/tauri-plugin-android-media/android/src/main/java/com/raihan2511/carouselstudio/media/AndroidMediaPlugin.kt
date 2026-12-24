@@ -36,11 +36,13 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 // Same tag as the Rust side, so `adb logcat -s CarouselStudio` shows both.
 private const val TAG = "CarouselStudio"
 private const val GALLERY_DIR = "Pictures/Carousel Studio"
+private const val VIDEO_DIR = "Movies/Carousel Studio"
 private const val COPY_BUFFER = 64 * 1024
 
 @InvokeArg
@@ -59,8 +61,19 @@ class FilesArgs {
   var files: List<String> = emptyList()
 }
 
+@InvokeArg
+class MakeReelArgs {
+  var files: List<String> = emptyList()
+  lateinit var out: String
+  var seconds: Double = 15.0
+}
+
+private fun isVideo(path: String) = path.endsWith(".mp4", ignoreCase = true)
+
+private fun mimeOf(path: String) = if (isVideo(path)) "video/mp4" else "image/jpeg"
+
 /**
- * Photo Picker, HEIC decoding, MediaStore saves and the share intent (plan §6).
+ * Photo Picker, HEIC decoding, reels, MediaStore saves and the share intent (plan §6).
  * Called only from the app's Rust commands, never directly by the webview.
  * Requests no storage permissions.
  */
@@ -148,6 +161,48 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  // Read and written from the UI thread (progress, cancel) and the worker.
+  @Volatile private var reelDone = 0.0
+  private val reelCancelled = AtomicBoolean(false)
+
+  /** Pans over exported slides and writes an MP4 to `out`; see [ReelEncoder]. */
+  @Command
+  fun makeReel(invoke: Invoke) {
+    val args = invoke.parseArgs(MakeReelArgs::class.java)
+    reelDone = 0.0
+    reelCancelled.set(false)
+    worker.execute {
+      try {
+        val started = SystemClock.elapsedRealtime()
+        val out = File(args.out)
+        // Twice the expected size: the muxer reports a full disk only as "failed to stop".
+        val needed = (args.seconds * REEL_BIT_RATE / 8 * 2).toLong()
+        if ((out.parentFile?.usableSpace ?: 0L) < needed) throw IOException("no space left for the reel")
+        val made = ReelEncoder(
+          args.files.map { File(it) }, out, args.seconds,
+          onProgress = { reelDone = it },
+          isCancelled = { reelCancelled.get() },
+        ).run()
+        val ms = SystemClock.elapsedRealtime() - started
+        Log.i(TAG, "reel slides=${args.files.size} ${made.width}x${made.height} frames=${made.frames} bytes=${out.length()} ms=$ms encoder=${made.encoder}")
+        invoke.resolve(JSObject().put("width", made.width).put("height", made.height).put("totalMs", ms))
+      } catch (e: Exception) {
+        invoke.reject("makeReel: ${e.message}", e)
+      }
+    }
+  }
+
+  @Command
+  fun reelProgress(invoke: Invoke) {
+    invoke.resolve(JSObject().put("done", reelDone))
+  }
+
+  @Command
+  fun cancelReel(invoke: Invoke) {
+    reelCancelled.set(true)
+    invoke.resolve()
+  }
+
   @Command
   fun saveToGallery(invoke: Invoke) {
     val args = invoke.parseArgs(FilesArgs::class.java)
@@ -184,15 +239,21 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
       for (uri in uris.drop(1)) {
         clip.addItem(ClipData.Item(uri))
       }
-      val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-        type = "image/jpeg"
-        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+      val video = isVideo(args.files[0])
+      // Apps offer a reel only for a single video, not for a list of one.
+      val send = Intent(if (video) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+        type = mimeOf(args.files[0])
+        if (video) {
+          putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+          putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
         clipData = clip
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
       // Always the system share sheet: Instagram, WhatsApp, Telegram, Drive...
       // The chooser passes the URI grant on to whichever app is picked.
-      activity.startActivity(Intent.createChooser(send, "Share slides"))
+      activity.startActivity(Intent.createChooser(send, if (video) "Share reel" else "Share slides"))
       Log.i(TAG, "shareSlides n=${uris.size} target=chooser")
       invoke.resolve()
     } catch (e: Exception) {
@@ -295,17 +356,19 @@ class AndroidMediaPlugin(private val activity: Activity) : Plugin(activity) {
   @RequiresApi(Build.VERSION_CODES.Q)
   private fun insertAll(files: List<String>): List<String> {
     val resolver = activity.contentResolver
-    val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    val images = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    val videos = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     val mediaStore = object : GalleryRows<Uri> {
       override fun insertPending(source: String): Uri {
         val name = File(source).name
         val pending = ContentValues().apply {
-          put(MediaStore.Images.Media.DISPLAY_NAME, name)
-          put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-          put(MediaStore.Images.Media.RELATIVE_PATH, GALLERY_DIR)
-          put(MediaStore.Images.Media.IS_PENDING, 1)
+          put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+          put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(source))
+          put(MediaStore.MediaColumns.RELATIVE_PATH, if (isVideo(source)) VIDEO_DIR else GALLERY_DIR)
+          put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        return resolver.insert(collection, pending) ?: throw IOException("MediaStore insert failed for $name")
+        return resolver.insert(if (isVideo(source)) videos else images, pending)
+          ?: throw IOException("MediaStore insert failed for $name")
       }
 
       override fun write(row: Uri, source: String) {

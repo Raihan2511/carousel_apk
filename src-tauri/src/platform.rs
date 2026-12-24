@@ -4,12 +4,14 @@
 //! Mobile goes through the `android-media` Kotlin plugin; desktop uses the
 //! dialog plugin and plain std.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use carousel_core::platform::{HeifDecoder, MediaSink};
 use serde::Serialize;
 use tauri::AppHandle;
-pub use tauri_plugin_android_media::PickedFile;
+use tauri_plugin_android_media::AndroidMediaExt as _;
+pub use tauri_plugin_android_media::{MadeReel, PickedFile};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +25,6 @@ pub struct DeviceInfo {
 pub fn heif_decoder(app: &AppHandle) -> Option<Arc<dyn HeifDecoder>> {
     #[cfg(target_os = "android")]
     {
-        use tauri_plugin_android_media::AndroidMediaExt;
         Some(Arc::new(mobile::PluginMedia(app.android_media().clone())))
     }
     #[cfg(not(target_os = "android"))]
@@ -37,7 +38,6 @@ pub fn heif_decoder(app: &AppHandle) -> Option<Arc<dyn HeifDecoder>> {
 pub fn media_sink(app: &AppHandle) -> Arc<dyn MediaSink> {
     #[cfg(mobile)]
     {
-        use tauri_plugin_android_media::AndroidMediaExt;
         Arc::new(mobile::PluginMedia(app.android_media().clone()))
     }
     #[cfg(desktop)]
@@ -52,7 +52,6 @@ pub fn media_sink(app: &AppHandle) -> Arc<dyn MediaSink> {
 pub async fn pick_images(app: &AppHandle, max: u32) -> Result<Vec<PickedFile>, String> {
     #[cfg(mobile)]
     {
-        use tauri_plugin_android_media::AndroidMediaExt;
         app.android_media()
             .pick_images(max)
             .await
@@ -67,11 +66,29 @@ pub async fn pick_images(app: &AppHandle, max: u32) -> Result<Vec<PickedFile>, S
     }
 }
 
+/// Reels need Android's encoder; the plugin answers "only available on
+/// Android" everywhere else. All three block.
+pub fn make_reel(
+    app: &AppHandle,
+    files: &[PathBuf],
+    out: &Path,
+    seconds: u32,
+) -> Result<MadeReel, String> {
+    app.android_media().make_reel(files, out, seconds).map_err(|e| e.to_string())
+}
+
+pub fn reel_progress(app: &AppHandle) -> Result<f64, String> {
+    app.android_media().reel_progress().map_err(|e| e.to_string())
+}
+
+pub fn cancel_reel(app: &AppHandle) -> Result<(), String> {
+    app.android_media().cancel_reel().map_err(|e| e.to_string())
+}
+
 /// Blocking.
 pub fn device_info(app: &AppHandle) -> Result<DeviceInfo, String> {
     #[cfg(mobile)]
     {
-        use tauri_plugin_android_media::AndroidMediaExt;
         let info = app
             .android_media()
             .device_info()

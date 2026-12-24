@@ -38,6 +38,9 @@ const EXPORT_GRACE_MS: u64 = 60 * 60 * 1000;
 /// are leftovers from an interrupted import.
 const SCRATCH_GRACE: Duration = Duration::from_secs(60 * 60);
 
+/// Instagram and TikTok both take reels of these lengths.
+const REEL_SECONDS: std::ops::RangeInclusive<u32> = 5..=60;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportResult {
@@ -327,6 +330,64 @@ pub async fn export_project(state: State<'_, Shared>, project: Project) -> CmdRe
         })
     })
     .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReelResult {
+    file: String,
+    seconds: u32,
+    width: u32,
+    height: u32,
+    file_bytes: u64,
+    total_ms: u64,
+}
+
+/// Turns an export's slides into a panning 9:16 MP4 beside them:
+/// `<cache>/exports/<projectId>_<ms>/reel_<ms>.mp4`. Written under a
+/// temporary name, so a finished-looking file is always a whole one.
+#[tauri::command]
+pub async fn make_reel(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    files: Vec<String>,
+    seconds: u32,
+) -> CmdResult<ReelResult> {
+    if !REEL_SECONDS.contains(&seconds) {
+        return Err(format!("a reel lasts 5 to 60 seconds, not {seconds}"));
+    }
+    let state = state.inner().clone();
+    blocking(move || {
+        let files = exported_files(&state.dirs, &files)?;
+        let out = files[0].with_file_name(format!("reel_{}.mp4", SystemClock.now_ms()));
+        let tmp = out.with_extension("part");
+        let made = platform::make_reel(&app, &files, &tmp, seconds).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })?;
+        std::fs::rename(&tmp, &out).map_err(|e| format!("reel: {e}"))?;
+        let file_bytes = std::fs::metadata(&out).map_err(|e| format!("reel: {e}"))?.len();
+        Ok(ReelResult {
+            file: path_string(&out),
+            seconds,
+            width: made.width,
+            height: made.height,
+            file_bytes,
+            total_ms: made.total_ms,
+        })
+    })
+    .await
+}
+
+/// How much of the reel being made is done, 0 to 1.
+#[tauri::command]
+pub async fn reel_progress(app: AppHandle) -> CmdResult<f64> {
+    blocking(move || platform::reel_progress(&app)).await
+}
+
+/// Stops the reel being made; its `make_reel` rejects with "cancelled".
+#[tauri::command]
+pub async fn cancel_reel(app: AppHandle) -> CmdResult<()> {
+    blocking(move || platform::cancel_reel(&app)).await
 }
 
 /// Renders a core-drawn layer (text, sticker or fill) with the export's own
@@ -644,7 +705,7 @@ fn exported_files(dirs: &AppDirs, files: &[String]) -> CmdResult<Vec<PathBuf>> {
             if path.starts_with(&root) && path.is_file() {
                 Ok(path)
             } else {
-                Err(format!("{f}: not an exported slide"))
+                Err(format!("{f}: not an exported file"))
             }
         })
         .collect()

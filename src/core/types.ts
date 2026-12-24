@@ -274,6 +274,37 @@ export interface LayerCuts {
   fix: Nudge | null;
 }
 
+// ---- faces.rs ---------------------------------------------------------------
+
+/** A face, as fractions of the oriented original. */
+export interface FaceBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What clears a photo's faces: a new crop, and a move of its centre (world px). */
+export interface FaceFix extends Nudge {
+  crop: CropRect;
+}
+
+/** `face_cut_issues`: one visible photo with a face on a seam. */
+export interface FaceCuts {
+  layerId: string;
+  cuts: Cut[];
+  fix: FaceFix | null;
+}
+
+/** `frame_faces`: a better crop for one layer. */
+export interface LayerCrop {
+  layerId: string;
+  crop: CropRect;
+}
+
+/** Anything Seam Safe reports: a text, or a photo with a face, on a cut. */
+export type SeamIssue = LayerCuts | FaceCuts;
+
 // ---- frame.rs, layout.rs, stickers.rs, adjust.rs ---------------------------
 
 /** `frame_geometry`: a frame's even-odd paths in the local box. */

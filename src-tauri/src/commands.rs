@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use carousel_core::adjust;
+use carousel_core::detect;
 use carousel_core::export::{ExportReport, export_slides};
+use carousel_core::faces::FaceBox;
 use carousel_core::gc::{self, GcReport};
 use carousel_core::import::{ImportedAsset, PROXY_LONG_EDGE};
 use carousel_core::model::{Aspect, AssetId, Frame, Layer, LayerKind, Mask, Project, TextInk};
@@ -486,6 +488,22 @@ pub async fn measure_text(state: State<'_, Shared>, layer: Layer) -> CmdResult<T
     blocking(move || {
         let fonts = state.fonts()?;
         guarded("measure text", || text::measure_text(&layer, &fonts))
+    })
+    .await
+}
+
+/// Where the faces are in a stored photo (`detect`), as fractions of its size.
+/// Found on the device; remembered as `<cache>/proxies/<asset>_faces1.json`.
+#[tauri::command]
+pub async fn find_faces(state: State<'_, Shared>, asset: String) -> CmdResult<Vec<FaceBox>> {
+    check_asset_id(&asset)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        let images = state.images()?;
+        let started = Instant::now();
+        let faces = guarded("find faces", || detect::faces_of_asset(&state.dirs, images.as_ref(), &AssetId(asset)))?;
+        log::info!(target: TAG, "faces n={} ms={}", faces.len(), started.elapsed().as_millis());
+        Ok(faces)
     })
     .await
 }

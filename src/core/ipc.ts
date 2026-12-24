@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  FaceBox,
   Aspect,
   DeviceInfo,
   ExportResult,
@@ -78,6 +79,9 @@ export const renderImagePreview = (layer: Layer, longEdge: number) =>
 
 /** Where a text layer's ink is, per line, in local box px (Seam Safe on ink). */
 export const measureText = (layer: Layer) => invoke<TextInk>("measure_text", { layer });
+
+/** The faces in a stored photo, found on the device and remembered. */
+export const findFaces = (asset: string) => invoke<FaceBox[]>("find_faces", { asset });
 
 /** The bundled font families, sorted by family, with the weights each ships. */
 export const listFonts = () => invoke<FontFamily[]>("list_fonts", {});

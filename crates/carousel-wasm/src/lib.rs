@@ -11,7 +11,8 @@
 
 use std::collections::HashMap;
 
-use carousel_core::model::{Aspect, CropRect, Frame, Mask, Project, TextInk, Transform};
+use carousel_core::faces::{self, FaceBox};
+use carousel_core::model::{Aspect, AssetId, CropRect, Frame, Mask, Project, TextInk, Transform};
 use carousel_core::{adjust, crop, frame, geometry, layout, stickers};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -183,6 +184,23 @@ pub fn text_cut_issues_ink(project_json: &str, ink_json: &str) -> Result<String,
     let p: Project = parse("project", project_json).map_err(js)?;
     let ink: HashMap<String, TextInk> = parse("ink", ink_json).map_err(js)?;
     to_json(&geometry::text_cut_issues_ink(&p, &ink)).map_err(js)
+}
+
+/// Seam Safe for faces (Phase 3), as JSON `FaceCuts[]`. `faces_json` is
+/// `Record<assetId, FaceBox[]>`; a photo missing from it is not checked.
+#[wasm_bindgen]
+pub fn face_cut_issues(project_json: &str, faces_json: &str) -> Result<String, JsError> {
+    let p: Project = parse("project", project_json).map_err(js)?;
+    let f: HashMap<AssetId, Vec<FaceBox>> = parse("faces", faces_json).map_err(js)?;
+    to_json(&faces::face_cut_issues(&p, &f)).map_err(js)
+}
+
+/// Better crops for photos a layout just placed, as JSON `LayerCrop[]`.
+#[wasm_bindgen]
+pub fn frame_faces(project_json: &str, faces_json: &str) -> Result<String, JsError> {
+    let p: Project = parse("project", project_json).map_err(js)?;
+    let f: HashMap<AssetId, Vec<FaceBox>> = parse("faces", faces_json).map_err(js)?;
+    to_json(&faces::frame_faces(&p, &f)).map_err(js)
 }
 
 /// A frame's paths on a `w × h` box (P2), as JSON `FrameGeometry`

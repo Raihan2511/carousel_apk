@@ -50,6 +50,7 @@ pub fn run() {
             commands::render_layer_preview,
             commands::render_image_preview,
             commands::measure_text,
+            commands::find_faces,
             commands::list_fonts,
             commands::fit_text_box,
             commands::save_to_gallery,

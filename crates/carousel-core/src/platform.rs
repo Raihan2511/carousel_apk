@@ -56,6 +56,10 @@ impl AppDirs {
     pub fn asset_thumb(&self, id: &AssetId) -> PathBuf {
         self.proxies().join(format!("{}_256.jpg", id.0))
     }
+    /// Where the photo's faces are (`detect::faces_of_asset`), JSON.
+    pub fn asset_faces(&self, id: &AssetId) -> PathBuf {
+        self.proxies().join(format!("{}_faces1.json", id.0))
+    }
 }
 
 /// Pixels handed back by a platform decoder.

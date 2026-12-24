@@ -148,7 +148,7 @@ fn sweep_assets(dirs: &AppDirs, now: u64, report: &mut GcReport) -> Result<()> {
             report.assets_deleted += 1;
             report.bytes_freed += bytes;
         }
-        for derived in [dirs.asset_proxy(id), dirs.asset_thumb(id)] {
+        for derived in [dirs.asset_proxy(id), dirs.asset_thumb(id), dirs.asset_faces(id)] {
             if let Some(bytes) = remove_file(&derived)? {
                 report.proxies_deleted += 1;
                 report.bytes_freed += bytes;

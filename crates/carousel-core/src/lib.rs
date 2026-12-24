@@ -5,7 +5,7 @@
 //!
 //! Without the default `engine` feature only the model, the geometry and the
 //! other pure data and maths compile ([`model`], [`geometry`], [`layout`],
-//! [`crop`], [`frame`], and the catalogues in [`stickers`] and [`adjust`]);
+//! [`crop`], [`frame`], [`faces`], and the catalogues in [`stickers`] and [`adjust`]);
 //! that is what `carousel-wasm` builds for the preview.
 
 pub mod error;
@@ -17,6 +17,7 @@ pub mod platform;
 // `stickers` and `adjust` are behind `engine` item by item.
 pub mod adjust;
 pub mod crop;
+pub mod faces;
 pub mod frame;
 pub mod layout;
 pub mod stickers;
@@ -36,6 +37,8 @@ pub mod text;
 pub mod cache;
 #[cfg(feature = "engine")]
 pub mod color;
+#[cfg(feature = "engine")]
+pub mod detect;
 #[cfg(feature = "engine")]
 pub mod gc;
 #[cfg(feature = "engine")]

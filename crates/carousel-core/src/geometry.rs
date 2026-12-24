@@ -140,7 +140,7 @@ pub fn layer_world_bounds(t: &Transform) -> Rect {
 }
 
 /// Axis-aligned bounds of local rect `r` mapped by `m`.
-fn world_bounds_of(m: &Affine, r: &Rect) -> Rect {
+pub(crate) fn world_bounds_of(m: &Affine, r: &Rect) -> Rect {
     let pts = [
         m.apply(r.x, r.y),
         m.apply(r.x + r.w, r.y),

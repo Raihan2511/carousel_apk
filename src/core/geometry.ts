@@ -10,9 +10,12 @@ import type {
   Aspect,
   CropRect,
   CutCheck,
+  FaceBox,
+  FaceCuts,
   FilterInfo,
   Frame,
   FrameGeometry,
+  LayerCrop,
   LayerCuts,
   LayoutInfo,
   Mask,
@@ -116,6 +119,14 @@ export const profileGridCrop = (aspect: Aspect): Rect => JSON.parse(wasm.profile
  */
 export const textCutIssuesInk = (project: Project, ink: Record<string, TextInk>): LayerCuts[] =>
   JSON.parse(wasm.text_cut_issues_ink(JSON.stringify(project), JSON.stringify(ink))) as LayerCuts[];
+
+/** Visible photos with a face on a seam, bottom first. `faces`: by asset id; a photo not in it is not checked. */
+export const faceCutIssues = (project: Project, faces: Record<string, FaceBox[]>): FaceCuts[] =>
+  JSON.parse(wasm.face_cut_issues(JSON.stringify(project), JSON.stringify(faces))) as FaceCuts[];
+
+/** Better crops for photos a layout just placed: heads inside their box and off the seams. */
+export const frameFaces = (project: Project, faces: Record<string, FaceBox[]>): LayerCrop[] =>
+  JSON.parse(wasm.frame_faces(JSON.stringify(project), JSON.stringify(faces))) as LayerCrop[];
 
 /**
  * A frame's paths on a `w × h` box (P2), local box px. Draw order: clip to the

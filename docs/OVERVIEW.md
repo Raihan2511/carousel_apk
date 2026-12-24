@@ -54,7 +54,7 @@ Android integration, memory and pixel-exact seams. Most of what's left is buildi
 | 1 · Editor MVP | **Slice A committed and pushed; Slice B built and passed on the emulator (2026-12-23), not yet on the phone.** Slice A ([PHASE1_SLICE_A.md](PHASE1_SLICE_A.md)): dark Projects / Editor / Export done screens, undo/redo, snapping, project thumbnails, quality report. Slice B ([PHASE1_SLICE_B.md](PHASE1_SLICE_B.md)): text tool with fonts, weight, outline and shadow; layers sheet (reorder, hide, lock); Seam Safe v1 with a one-tap fix and an export gate; Instagram-style swipe preview; schema v2. All free checks and the T3 parity test pass on the Mac. Neither slice has been run on the phone yet | §5 acceptance list |
 | 2 · Collage kit | **Built and passed on the emulator (2026-12-23), not yet on the phone.** Engine and data model: [PHASE2_SLICE_C.md](PHASE2_SLICE_C.md). Screens: [PHASE2_SLICE_D.md](PHASE2_SLICE_D.md) | Its checklist in §4 |
 | 3 · Templates + Smart | **Slice E built and passed on the emulator (2026-12-23), not yet on the phone:** Photo dump and 30 templates ([PHASE3_SLICE_E.md](PHASE3_SLICE_E.md)). **Slice F built and passed on the emulator, not yet on the phone:** Seam Safe for faces ([PHASE3_SLICE_F.md](PHASE3_SLICE_F.md)) | Its checklist in §4 |
-| 4 · Every format | Not started | Reel spike limits in §4 |
+| 4 · Every format | **Slice G built, passed on the emulator, within its limits on the phone (2026-12-24), not yet posted:** Panorama Reel ([PHASE4_SLICE_G.md](PHASE4_SLICE_G.md)). TikTok photo carousel not started | Its phone checklist |
 | 5 · Release | Not started | Play listing live |
 
 ### Checkpoints so far
@@ -137,7 +137,8 @@ works on the phone). 🔨 = built (Slice A or B), waiting for the emulator and p
 ### Phase 4 · Every format
 - [ ] Spike first: 15 s 1080×1920 reel renders in ≤ 60 s and ≤ 350 MB on the phone
 - [ ] TikTok photo carousel export (9:16, up to 35)
-- [ ] **Panorama Reel** MP4: the panorama pans across a 9:16 video, optional music from your own files
+- [ ] 🔨 **Panorama Reel** MP4: the panorama pans across a 9:16 video
+- [ ] Optional music for the Reel from your own files
 
 ### Phase 5 · Release
 - [ ] Onboarding, app icon, store screenshots

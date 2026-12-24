@@ -1,0 +1,523 @@
+{
+  "schemaVersion": 3,
+  "id": "tpl-travel-postcards",
+  "name": "Postcards",
+  "aspect": "portrait3x4",
+  "slideCount": 4,
+  "background": {
+    "r": 255,
+    "g": 255,
+    "b": 255,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "bg-tpl-travel-postcards-portrait3x4-0",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "paper",
+          "base": {
+            "r": 16,
+            "g": 92,
+            "b": 96,
+            "a": 255
+          },
+          "seed": 8
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 720,
+        "width": 4320,
+        "height": 1440,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": true,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-1",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.21875,
+          "y": 0,
+          "w": 0.5625,
+          "h": 1
+        },
+        "adjust": {
+          "filter": "warm",
+          "amount": 0.5,
+          "blur": 0
+        }
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 720,
+        "width": 928.8,
+        "height": 1238.4,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        },
+        "size": 0.045
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-2",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 1008.0000000000001,
+        "width": 734.4000000000001,
+        "height": 432,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-3",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Greetings\nfrom far away",
+        "font": "Pacifico",
+        "fontSize": 86.4,
+        "lineHeight": 1.3,
+        "color": {
+          "r": 168,
+          "g": 58,
+          "b": 40,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 946.2,
+        "width": 691.2,
+        "height": 294,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-4",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1620,
+        "cy": 720,
+        "width": 928.8,
+        "height": 950.4000000000001,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-5",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 208,
+          "g": 178,
+          "b": 138,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1676.16,
+        "cy": 720,
+        "width": 4.32,
+        "height": 720,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-6",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.24687499999999996,
+          "y": 0,
+          "w": 0.5062500000000001,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1922.4,
+        "cy": 432,
+        "width": 194.4,
+        "height": 288,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "torn",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "size": 0.1
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-7",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Dear you,\nthe sea is loud\nand the bread\nis perfect.",
+        "font": "Pacifico",
+        "fontSize": 49.68,
+        "lineHeight": 1.7,
+        "color": {
+          "r": 24,
+          "g": 44,
+          "b": 82,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1425.6000000000001,
+        "cy": 621,
+        "width": 453.59999999999997,
+        "height": 378,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-8",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 42,
+          "g": 38,
+          "b": 34,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1873.8,
+        "cy": 750.96,
+        "width": 291.6,
+        "height": 4.32,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-9",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 42,
+          "g": 38,
+          "b": 34,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1873.8,
+        "cy": 866.16,
+        "width": 291.6,
+        "height": 4.32,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-10",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 42,
+          "g": 38,
+          "b": 34,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1873.8,
+        "cy": 981.36,
+        "width": 291.6,
+        "height": 4.32,
+        "rotationDeg": -2,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-11",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0,
+          "y": 0.11904761904761907,
+          "w": 1,
+          "h": 0.7619047619047619
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2635.2,
+        "cy": 403.2,
+        "width": 756,
+        "height": 576,
+        "rotationDeg": -3,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        },
+        "size": 0.05
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-12",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.026785714285714246,
+          "y": 0,
+          "w": 0.9464285714285715,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2991.6000000000004,
+        "cy": 1022.4,
+        "width": 1144.8,
+        "height": 604.8,
+        "rotationDeg": 2,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        },
+        "size": 0.05
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-13",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0,
+          "y": 0.07894736842105265,
+          "w": 1,
+          "h": 0.8421052631578947
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 403.2,
+        "width": 820.8,
+        "height": 518.4,
+        "rotationDeg": 2,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        },
+        "size": 0.05
+      }
+    },
+    {
+      "id": "tpl-travel-postcards-portrait3x4-14",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "wish you\nwere here",
+        "font": "Pacifico",
+        "fontSize": 113.39999999999999,
+        "lineHeight": 1.45,
+        "color": {
+          "r": 244,
+          "g": 226,
+          "b": 196,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 3941.9999999999995,
+        "cy": 987.6,
+        "width": 626.4,
+        "height": 420,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    }
+  ]
+}

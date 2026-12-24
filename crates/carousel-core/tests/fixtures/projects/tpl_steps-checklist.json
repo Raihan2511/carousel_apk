@@ -1,0 +1,956 @@
+{
+  "schemaVersion": 3,
+  "id": "tpl-steps-checklist",
+  "name": "Notebook checklist",
+  "aspect": "portrait3x4",
+  "slideCount": 4,
+  "background": {
+    "r": 255,
+    "g": 255,
+    "b": 255,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "bg-tpl-steps-checklist-portrait3x4-0",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "paper",
+          "base": {
+            "r": 250,
+            "g": 246,
+            "b": 234,
+            "a": 255
+          },
+          "seed": 11
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 720,
+        "width": 4320,
+        "height": 1440,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": true,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-1",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 168,
+          "g": 190,
+          "b": 214,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 534.24,
+        "width": 4320,
+        "height": 2.88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-2",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 168,
+          "g": 190,
+          "b": 214,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 764.6400000000001,
+        "width": 4320,
+        "height": 2.88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-3",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 168,
+          "g": 190,
+          "b": 214,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 995.04,
+        "width": 4320,
+        "height": 2.88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-4",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "shape",
+        "shape": "rect",
+        "fill": {
+          "r": 168,
+          "g": 190,
+          "b": 214,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 1225.44,
+        "width": 4320,
+        "height": 2.88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-5",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Pack light",
+        "font": "Space Mono",
+        "fontSize": 140.4,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 249.5,
+        "width": 950.4,
+        "height": 211,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-6",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "underline",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 453.6,
+        "width": 648,
+        "height": 121.5,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-7",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.10624999999999996,
+          "y": 0,
+          "w": 0.7875000000000001,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 964.8,
+        "width": 756,
+        "height": 720,
+        "rotationDeg": -3,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "torn",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "size": 0.05
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-8",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "tape-striped",
+        "tint": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 604.8,
+        "width": 280.8,
+        "height": 84.24,
+        "rotationDeg": -5,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-9",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "The night before",
+        "font": "Space Mono",
+        "fontSize": 86.4,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1620,
+        "cy": 165.8,
+        "width": 907.1999999999999,
+        "height": 130,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-10",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "1. Lay it all out",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1544.4,
+        "cy": 454.4,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-11",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "2. Take half away",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1544.4,
+        "cy": 684.8,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-12",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "3. Roll, not fold",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1544.4,
+        "cy": 915.1999999999999,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-13",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "4. Charge things",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1544.4,
+        "cy": 1145.6,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-14",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2008.8000000000002,
+        "cy": 453.6,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-15",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2008.8000000000002,
+        "cy": 684,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-16",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2008.8000000000002,
+        "cy": 914.4,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-17",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2008.8000000000002,
+        "cy": 1144.8,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-18",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "On the way out",
+        "font": "Space Mono",
+        "fontSize": 86.4,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2700,
+        "cy": 165.8,
+        "width": 907.1999999999999,
+        "height": 130,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-19",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "5. Passport",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2624.4,
+        "cy": 454.4,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-20",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "6. Water bottle",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2624.4,
+        "cy": 684.8,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-21",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "7. Window shut",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2624.4,
+        "cy": 915.1999999999999,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-22",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "8. Keys. Really.",
+        "font": "Space Mono",
+        "fontSize": 58.32,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2624.4,
+        "cy": 1145.6,
+        "width": 756,
+        "height": 88,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-23",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 3088.7999999999997,
+        "cy": 453.6,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-24",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 3088.7999999999997,
+        "cy": 684,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-25",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "check",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 3088.7999999999997,
+        "cy": 914.4,
+        "width": 97.2,
+        "height": 77.76,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-26",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "exclamation",
+        "tint": {
+          "r": 214,
+          "g": 62,
+          "b": 62,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 3088.7999999999997,
+        "cy": 1137.6000000000001,
+        "width": 47.52,
+        "height": 118.8,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-27",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.10416666666666674,
+          "y": 0,
+          "w": 0.7916666666666665,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 518.4,
+        "width": 820.8,
+        "height": 777.6,
+        "rotationDeg": 2,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "torn",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "size": 0.05
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-28",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "tape-plain",
+        "tint": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 129.6,
+        "width": 280.8,
+        "height": 84.24,
+        "rotationDeg": 4,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-steps-checklist-portrait3x4-29",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Off you go",
+        "font": "Space Mono",
+        "fontSize": 140.4,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 34,
+          "g": 60,
+          "b": 122,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 1113.5,
+        "width": 950.4,
+        "height": 211,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    }
+  ]
+}

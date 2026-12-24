@@ -18,5 +18,10 @@ strip = true
 # Image decoding is unbearably slow unoptimised; keep tests usable.
 [profile.dev.package."*"]
 opt-level = 2
+# The renderer is ten times slower unoptimised, and the parity test and
+# `check:templates` run it from a dev build. Overflow and debug checks stay on.
+[profile.dev.package.carousel-core]
+opt-level = 2
+
 [profile.test]
 opt-level = 1

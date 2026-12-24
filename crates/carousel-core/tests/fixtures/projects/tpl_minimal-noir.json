@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 3,
+  "id": "tpl-minimal-noir",
+  "name": "After dark",
+  "aspect": "portrait3x4",
+  "slideCount": 4,
+  "background": {
+    "r": 13,
+    "g": 13,
+    "b": 15,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "tpl-minimal-noir-portrait3x4-0",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.09821428571428564,
+          "y": 0,
+          "w": 0.8035714285714287,
+          "h": 1
+        },
+        "adjust": {
+          "filter": "noir",
+          "amount": 1,
+          "blur": 0
+        }
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 503.99999999999994,
+        "width": 1080,
+        "height": 1007.9999999999999,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-1",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "After dark",
+        "font": "Playfair Display",
+        "fontSize": 162,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 226,
+          "g": 224,
+          "b": 220,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 456.29999999999995,
+        "cy": 1187.1,
+        "width": 772.1999999999999,
+        "height": 243,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-2",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.31718749999999996,
+          "y": 0,
+          "w": 0.36562500000000003,
+          "h": 1
+        },
+        "adjust": {
+          "filter": "noir",
+          "amount": 1,
+          "blur": 0
+        }
+      },
+      "transform": {
+        "cx": 1398.6,
+        "cy": 576,
+        "width": 421.2,
+        "height": 864,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-3",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.25625,
+          "y": 0,
+          "w": 0.4875,
+          "h": 1
+        },
+        "adjust": {
+          "filter": "noir",
+          "amount": 1,
+          "blur": 0
+        }
+      },
+      "transform": {
+        "cx": 1841.3999999999999,
+        "cy": 864,
+        "width": 421.2,
+        "height": 864,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-4",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Late",
+        "font": "Playfair Display",
+        "fontSize": 91.80000000000001,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 226,
+          "g": 224,
+          "b": 220,
+          "a": 255
+        },
+        "align": "right",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1841.3999999999999,
+        "cy": 241.79999999999998,
+        "width": 421.2,
+        "height": 138,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-5",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "and later",
+        "font": "Playfair Display",
+        "fontSize": 91.80000000000001,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 226,
+          "g": 224,
+          "b": 220,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1398.6,
+        "cy": 1163.4,
+        "width": 421.2,
+        "height": 138,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-6",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0,
+          "y": 0.05555555555555558,
+          "w": 1,
+          "h": 0.8888888888888888
+        },
+        "adjust": {
+          "filter": "noir",
+          "amount": 1,
+          "blur": 0
+        }
+      },
+      "transform": {
+        "cx": 3240,
+        "cy": 691.2,
+        "width": 1944,
+        "height": 864,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 226,
+          "g": 224,
+          "b": 220,
+          "a": 255
+        },
+        "size": 0.008
+      }
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-7",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "The city keeps talking",
+        "font": "Playfair Display",
+        "fontSize": 54,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 226,
+          "g": 224,
+          "b": 220,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2700,
+        "cy": 1235.7,
+        "width": 864,
+        "height": 81,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-minimal-noir-portrait3x4-8",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "long after we stop",
+        "font": "Playfair Display",
+        "fontSize": 54,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 156,
+          "g": 154,
+          "b": 150,
+          "a": 255
+        },
+        "align": "right",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 1235.7,
+        "width": 864,
+        "height": 81,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    }
+  ]
+}

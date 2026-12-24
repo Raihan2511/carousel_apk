@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 3,
+  "id": "tpl-panorama-big-type",
+  "name": "Big type",
+  "aspect": "portrait3x4",
+  "slideCount": 4,
+  "background": {
+    "r": 255,
+    "g": 255,
+    "b": 255,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "bg-tpl-panorama-big-type-portrait3x4-0",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "linear",
+          "from": {
+            "r": 240,
+            "g": 178,
+            "b": 74,
+            "a": 255
+          },
+          "to": {
+            "r": 190,
+            "g": 92,
+            "b": 62,
+            "a": 255
+          },
+          "angleDeg": 0
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 720,
+        "width": 4320,
+        "height": 1440,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": true,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-1",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "WIDE",
+        "font": "Bebas Neue",
+        "fontSize": 432,
+        "lineHeight": 0.9,
+        "color": {
+          "r": 14,
+          "g": 15,
+          "b": 18,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 331.5,
+        "width": 972,
+        "height": 519,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-2",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "OPEN",
+        "font": "Bebas Neue",
+        "fontSize": 432,
+        "lineHeight": 0.9,
+        "color": {
+          "r": 14,
+          "g": 15,
+          "b": 18,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1620,
+        "cy": 331.5,
+        "width": 972,
+        "height": 519,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-3",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "ALL",
+        "font": "Bebas Neue",
+        "fontSize": 432,
+        "lineHeight": 0.9,
+        "color": {
+          "r": 14,
+          "g": 15,
+          "b": 18,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 2700,
+        "cy": 331.5,
+        "width": 972,
+        "height": 519,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-4",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "DAY",
+        "font": "Bebas Neue",
+        "fontSize": 432,
+        "lineHeight": 0.9,
+        "color": {
+          "r": 14,
+          "g": 15,
+          "b": 18,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 331.5,
+        "width": 972,
+        "height": 519,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-5",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0,
+          "y": 0.26484420928865376,
+          "w": 1,
+          "h": 0.47031158142269247
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1107,
+        "cy": 964.8,
+        "width": 2041.1999999999998,
+        "height": 720,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 28.8
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-6",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0,
+          "y": 0.26484420928865376,
+          "w": 1,
+          "h": 0.47031158142269247
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 3212.9999999999995,
+        "cy": 964.8,
+        "width": 2041.1999999999998,
+        "height": 720,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 28.8
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-panorama-big-type-portrait3x4-7",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.06249999999999989,
+          "y": 0,
+          "w": 0.8750000000000002,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 3996,
+        "cy": 1065.6,
+        "width": 302.40000000000003,
+        "height": 345.59999999999997,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "ellipse"
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "thin",
+        "color": {
+          "r": 246,
+          "g": 241,
+          "b": 230,
+          "a": 255
+        },
+        "size": 0.04
+      }
+    }
+  ]
+}

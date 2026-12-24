@@ -1,0 +1,472 @@
+{
+  "schemaVersion": 3,
+  "id": "tpl-dump-slow-sunday",
+  "name": "Slow Sunday",
+  "aspect": "portrait3x4",
+  "slideCount": 4,
+  "background": {
+    "r": 255,
+    "g": 255,
+    "b": 255,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "bg-tpl-dump-slow-sunday-portrait3x4-0",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "linear",
+          "from": {
+            "r": 252,
+            "g": 226,
+            "b": 214,
+            "a": 255
+          },
+          "to": {
+            "r": 214,
+            "g": 214,
+            "b": 240,
+            "a": 255
+          },
+          "angleDeg": 0
+        }
+      },
+      "transform": {
+        "cx": 2160,
+        "cy": 720,
+        "width": 4320,
+        "height": 1440,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": true,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-1",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.1986607142857143,
+          "y": 0,
+          "w": 0.6026785714285714,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 518.4000000000001,
+        "width": 648,
+        "height": 806.4000000000001,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "arch"
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-2",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "slow Sunday",
+        "font": "Playfair Display",
+        "fontSize": 151.20000000000002,
+        "lineHeight": 1.1,
+        "color": {
+          "r": 92,
+          "g": 60,
+          "b": 88,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 1099.6,
+        "width": 950.4,
+        "height": 212,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-3",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "late breakfast, open windows",
+        "font": "Inter",
+        "fontSize": 43.2,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 92,
+          "g": 60,
+          "b": 88,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 1299.7,
+        "width": 907.1999999999999,
+        "height": 65,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-4",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.16761363636363635,
+          "y": 0,
+          "w": 0.6647727272727273,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1447.2,
+        "cy": 460.8,
+        "width": 561.6,
+        "height": 633.6,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "blob",
+        "variant": 0
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-5",
+      "kind": {
+        "type": "image",
+        "asset": "5b9afffd996082ff06ce98e7c9c87c9ac8df7e05f8bc7fb39bb1d36d3e8bb96d",
+        "srcWidth": 256,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0,
+          "y": 0.2006802721088436,
+          "w": 1,
+          "h": 0.5986394557823128
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2149.2,
+        "cy": 979.2,
+        "width": 1058.4,
+        "height": 633.6,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "blob",
+        "variant": 1
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-6",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "sun",
+        "tint": {
+          "r": 250,
+          "g": 208,
+          "b": 98,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1944,
+        "cy": 331.2,
+        "width": 237.6,
+        "height": 237.6,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-7",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "page 42,\nsecond cup",
+        "font": "Playfair Display",
+        "fontSize": 59.4,
+        "lineHeight": 1.3,
+        "color": {
+          "r": 92,
+          "g": 60,
+          "b": 88,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1371.6000000000001,
+        "cy": 1065.7,
+        "width": 410.4,
+        "height": 173,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-8",
+      "kind": {
+        "type": "image",
+        "asset": "b47bb548d21915752d0f075ca6bda6fe2a7872eecc59d3fb332ee9da5a6838a1",
+        "srcWidth": 512,
+        "srcHeight": 256,
+        "crop": {
+          "x": 0.30078125,
+          "y": 0,
+          "w": 0.39843750000000006,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2494.8,
+        "cy": 345.6,
+        "width": 367.20000000000005,
+        "height": 460.8,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "ellipse"
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-9",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.33669354838709675,
+          "y": 0,
+          "w": 0.3266129032258065,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 2959.2000000000003,
+        "cy": 561.6,
+        "width": 388.8,
+        "height": 892.8,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "arch"
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-10",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "flower",
+        "tint": null
+      },
+      "transform": {
+        "cx": 2959.2000000000003,
+        "cy": 1195.2,
+        "width": 194.4,
+        "height": 194.4,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-11",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.02749999999999997,
+          "y": 0,
+          "w": 0.9450000000000001,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 475.2,
+        "width": 907.1999999999999,
+        "height": 720,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": {
+        "type": "roundedRect",
+        "radius": 28.8
+      },
+      "locked": false,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-12",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "do less,\nslowly",
+        "font": "Playfair Display",
+        "fontSize": 108,
+        "lineHeight": 1.15,
+        "color": {
+          "r": 92,
+          "g": 60,
+          "b": 88,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 400,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 3780,
+        "cy": 1047.7,
+        "width": 907.1999999999999,
+        "height": 281,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-dump-slow-sunday-portrait3x4-13",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "squiggle",
+        "tint": {
+          "r": 238,
+          "g": 172,
+          "b": 178,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 3477.6000000000004,
+        "cy": 1324.8,
+        "width": 280.8,
+        "height": 70.2,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    }
+  ]
+}

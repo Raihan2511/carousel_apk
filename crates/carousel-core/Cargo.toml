@@ -45,6 +45,10 @@ required-features = ["engine"]
 name = "render_fixture"
 required-features = ["engine"]
 
+[[example]]
+name = "check_templates"
+required-features = ["engine"]
+
 [[test]]
 name = "seam"
 required-features = ["engine"]

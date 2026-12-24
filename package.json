@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:parity": "playwright test",
+    "check:templates": "bash scripts/check-templates.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "tauri": "tauri"
   },

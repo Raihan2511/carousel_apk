@@ -1,0 +1,372 @@
+{
+  "schemaVersion": 3,
+  "id": "tpl-before-after-snapshots",
+  "name": "Taped snapshots",
+  "aspect": "portrait3x4",
+  "slideCount": 2,
+  "background": {
+    "r": 255,
+    "g": 255,
+    "b": 255,
+    "a": 255
+  },
+  "layers": [
+    {
+      "id": "bg-tpl-before-after-snapshots-portrait3x4-0",
+      "kind": {
+        "type": "fill",
+        "fill": {
+          "type": "paper",
+          "base": {
+            "r": 246,
+            "g": 216,
+            "b": 208,
+            "a": 255
+          },
+          "seed": 4
+        }
+      },
+      "transform": {
+        "cx": 1080,
+        "cy": 720,
+        "width": 2160,
+        "height": 1440,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": true,
+      "hidden": false,
+      "frame": null
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-1",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Day one",
+        "font": "Playfair Display",
+        "fontSize": 118.8,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 158,
+          "g": 42,
+          "b": 78,
+          "a": 255
+        },
+        "align": "left",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 399.6,
+        "cy": 147.1,
+        "width": 648,
+        "height": 179,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-2",
+      "kind": {
+        "type": "image",
+        "asset": "f7a5c13bcd5133aa59a046d56311fbbb27c830767866bb4e5d16270e4afa3b10",
+        "srcWidth": 960,
+        "srcHeight": 720,
+        "crop": {
+          "x": 0.19393382352941174,
+          "y": 0,
+          "w": 0.6121323529411765,
+          "h": 1
+        },
+        "adjust": {
+          "filter": "faded",
+          "amount": 1,
+          "blur": 0
+        }
+      },
+      "transform": {
+        "cx": 540,
+        "cy": 835.2,
+        "width": 799.2,
+        "height": 979.2,
+        "rotationDeg": -3,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "polaroid",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "size": 0.06
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-3",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "tape-plain",
+        "tint": null
+      },
+      "transform": {
+        "cx": 518.4,
+        "cy": 345.59999999999997,
+        "width": 280.8,
+        "height": 84.24,
+        "rotationDeg": -6,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-4",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Before",
+        "font": "Space Mono",
+        "fontSize": 54,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 30,
+          "g": 29,
+          "b": 32,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 561.6,
+        "cy": 1247.22,
+        "width": 540,
+        "height": 81,
+        "rotationDeg": -3,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-5",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "arrow-curved",
+        "tint": {
+          "r": 158,
+          "g": 42,
+          "b": 78,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 1080,
+        "cy": 201.60000000000002,
+        "width": 280.8,
+        "height": 224.64000000000001,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-6",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "Day ninety",
+        "font": "Playfair Display",
+        "fontSize": 118.8,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 158,
+          "g": 42,
+          "b": 78,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1792.8,
+        "cy": 147.1,
+        "width": 615.5999999999999,
+        "height": 179,
+        "rotationDeg": 0,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-7",
+      "kind": {
+        "type": "image",
+        "asset": "f03e2df632f8140eb321b6785508b50c720f827fbae025a6894b6d3011632129",
+        "srcWidth": 400,
+        "srcHeight": 300,
+        "crop": {
+          "x": 0.19393382352941174,
+          "y": 0,
+          "w": 0.6121323529411765,
+          "h": 1
+        },
+        "adjust": null
+      },
+      "transform": {
+        "cx": 1620,
+        "cy": 835.2,
+        "width": 799.2,
+        "height": 979.2,
+        "rotationDeg": 3,
+        "flipX": false,
+        "flipY": false
+      },
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": {
+        "style": "polaroid",
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "size": 0.06
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-8",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "tape-striped",
+        "tint": null
+      },
+      "transform": {
+        "cx": 1641.6,
+        "cy": 345.59999999999997,
+        "width": 280.8,
+        "height": 84.24,
+        "rotationDeg": 5,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-9",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "text",
+        "text": "After",
+        "font": "Space Mono",
+        "fontSize": 54,
+        "lineHeight": 1.2,
+        "color": {
+          "r": 30,
+          "g": 29,
+          "b": 32,
+          "a": 255
+        },
+        "align": "center",
+        "weight": 700,
+        "outline": null,
+        "shadow": null
+      },
+      "transform": {
+        "cx": 1598.4,
+        "cy": 1247.22,
+        "width": 540,
+        "height": 81,
+        "rotationDeg": 3,
+        "flipX": false,
+        "flipY": false
+      }
+    },
+    {
+      "id": "tpl-before-after-snapshots-portrait3x4-10",
+      "opacity": 1,
+      "blend": "normal",
+      "mask": null,
+      "locked": false,
+      "hidden": false,
+      "frame": null,
+      "kind": {
+        "type": "sticker",
+        "sticker": "heart-filled",
+        "tint": {
+          "r": 158,
+          "g": 42,
+          "b": 78,
+          "a": 255
+        }
+      },
+      "transform": {
+        "cx": 2008.8000000000002,
+        "cy": 1267.2,
+        "width": 140.4,
+        "height": 126.36,
+        "rotationDeg": 12,
+        "flipX": false,
+        "flipY": false
+      }
+    }
+  ]
+}

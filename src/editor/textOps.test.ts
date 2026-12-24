@@ -21,6 +21,7 @@ import {
   withEffect,
   withFont,
   withFontSize,
+  fittedTransform,
 } from "./textOps";
 
 describe("defaultTextLayer", () => {
@@ -129,5 +130,29 @@ describe("text sheet edits", () => {
     const outlined = withEffect(textKind(), "outline");
     expect(withColor(outlined, white)).toMatchObject({ color: white, outline: { color: black } });
     expect(withColor(textKind(), white).outline).toBeNull();
+  });
+});
+
+describe("fittedTransform", () => {
+  const box = { cx: 500, cy: 300, width: 400, height: 100, rotationDeg: 0, flipX: false, flipY: false };
+  const fit = { width: 200, height: 80 };
+
+  it("keeps the edge the text is aligned to", () => {
+    expect(fittedTransform(box, fit, "left")).toEqual({ ...box, cx: 400, width: 200, height: 80 });
+    expect(fittedTransform(box, fit, "right").cx).toBe(600);
+    expect(fittedTransform(box, fit, "center")).toMatchObject({ cx: 500, cy: 300, width: 200 });
+  });
+
+  it("also when turned or mirrored", () => {
+    const turned = fittedTransform({ ...box, rotationDeg: 90 }, fit, "left");
+    expect(turned.cx).toBeCloseTo(500);
+    expect(turned.cy).toBeCloseTo(200);
+    expect(fittedTransform({ ...box, flipX: true }, fit, "left").cx).toBe(600);
+  });
+
+  it("does not drift over many edits", () => {
+    let t = box;
+    for (const width of [260, 90, 700, 400]) t = fittedTransform(t, { width, height: 100 }, "left");
+    expect(t).toEqual(box);
   });
 });

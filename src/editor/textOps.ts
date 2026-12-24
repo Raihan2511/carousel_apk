@@ -3,7 +3,7 @@
 // (font and weight, size, colour, effects). No measuring here: the box size
 // comes from the core (`fitTextBox`).
 
-import type { FontFamily, Layer, Rgba8, TextKind } from "../core/types";
+import type { FontFamily, Layer, Rgba8, TextAlign, TextKind, Transform } from "../core/types";
 import { newLayerId } from "./store";
 
 export const DEFAULT_FONT = "Inter";
@@ -143,5 +143,23 @@ export function withEffect(t: TextKind, effect: TextEffect): TextKind {
     ...t,
     outline: wantOutline ? (t.outline ?? { width: OUTLINE_FRACTION * t.fontSize, color: contrastColor(t.color) }) : null,
     shadow: wantShadow ? (t.shadow ?? { dx: d, dy: d, color: SHADOW_COLOR }) : null,
+  };
+}
+
+/**
+ * `t` resized to `fit`, keeping the edge the text is aligned to where it is
+ * (left-aligned: the left edge, however the box is turned or mirrored;
+ * centred: the middle). The vertical centre stays.
+ */
+export function fittedTransform(t: Transform, fit: { width: number; height: number }, align: TextAlign): Transform {
+  const grown = (fit.width - t.width) / 2;
+  const along = (align === "left" ? grown : align === "right" ? -grown : 0) * (t.flipX ? -1 : 1);
+  const a = (t.rotationDeg * Math.PI) / 180;
+  return {
+    ...t,
+    cx: t.cx + along * Math.cos(a),
+    cy: t.cy + along * Math.sin(a),
+    width: fit.width,
+    height: fit.height,
   };
 }

@@ -5,7 +5,7 @@
 //
 // A session is one undo step. Opening begins a gesture (a new text's layer is
 // added inside it); every change goes to the core's `fitTextBox` and lands
-// with `liveEdit` as the new style plus the fitted box, centre kept. Done
+// with `liveEdit` as the new style plus the fitted box, aligned edge kept. Done
 // (also back and the backdrop) ends the gesture: "Add text" / "Edit text"; a
 // new text left empty is cancelled (no layer, no step); an existing text
 // emptied is removed ("Delete text").
@@ -17,7 +17,7 @@ import { fitTextBox, listFonts } from "../../core/ipc";
 import type { FontFamily, Layer, Project, TextFit, TextKind } from "../../core/types";
 import { layerSlide, removeLayer, slideSize } from "../layerOps";
 import { useEditor } from "../store";
-import { defaultTextLayer, TEXT_WRAP_FRACTION } from "../textOps";
+import { defaultTextLayer, fittedTransform, TEXT_WRAP_FRACTION } from "../textOps";
 import { useView } from "../view";
 
 export interface TextSheetState {
@@ -139,13 +139,13 @@ function applyFit(s: Session, seq: number, kind: TextKind, fit: TextFit | null) 
   editor().liveEdit((p) => replaceLayer(p, s.layerId, kind, fit));
 }
 
-/** Layer `id` with `kind` and the fitted size; its centre (cx, cy) stays where it is. */
+/** Layer `id` with `kind` and the fitted size; the edge its text is aligned to stays where it is. */
 function replaceLayer(p: Project, id: string, kind: TextKind, fit: TextFit | null): Project {
   let changed = false;
   const layers = p.layers.map((l) => {
     if (l.id !== id) return l;
     changed = true;
-    return { ...l, kind, transform: fit ? { ...l.transform, width: fit.width, height: fit.height } : l.transform };
+    return { ...l, kind, transform: fit ? fittedTransform(l.transform, fit, kind.align) : l.transform };
   });
   return changed ? { ...p, layers } : p;
 }
